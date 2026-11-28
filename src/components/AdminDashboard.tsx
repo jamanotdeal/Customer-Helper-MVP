@@ -113,6 +113,7 @@ import { AdminShopMapView } from './admin/AdminShopMapView';
 import { AdminShopDetailsModal } from './admin/AdminShopDetailsModal';
 import { AdminStoreAppDetailsModal } from './admin/AdminStoreAppDetailsModal';
 import { AdminStoreDisbursementModal } from './admin/AdminStoreDisbursementModal';
+import { ShopTodayOrdersModal } from './admin/ShopTodayOrdersModal';
 import { AdminNotificationHistory } from './admin/AdminNotificationHistory';
 import { AdminRewardsManager } from './admin/AdminRewardsManager';
 import { AdminAddressesManager } from './admin/AdminAddressesManager';
@@ -167,6 +168,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [selectedShopDetails, setSelectedShopDetails] = useState<Shop | null>(null);
   const [selectedStoreApp, setSelectedStoreApp] = useState<import('@/types').StoreApplication | null>(null);
   const [disbursingShop, setDisbursingShop] = useState<Shop | null>(null);
+  const [todaySalesShop, setTodaySalesShop] = useState<Shop | null>(null);
   const [managingItemsShop, setManagingItemsShop] = useState<Shop | null>(null);
   const [selectedShopForItems, setSelectedShopForItems] = useState<string>('ALL');
   const [allStoreProducts, setAllStoreProducts] = useState<import('@/types').StoreProduct[]>([]);
@@ -11322,8 +11324,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               )}
                             </td>
 
-                            {/* 4. CURRENT ORDERS */}
-                            <td className="py-4 px-4">
+                            {/* 4. SALES (clickable → opens ShopTodayOrdersModal) */}
+                            <td
+                              className="py-4 px-4 cursor-pointer hover:bg-purple-50/60 transition-colors"
+                              onClick={(e) => { e.stopPropagation(); setTodaySalesShop(s); }}
+                              title="Click to view today's orders"
+                            >
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span
                                   className={`px-2 py-0.5 rounded-md font-black text-[10px] border ${metrics.running > 0
@@ -11344,6 +11350,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <div className="mt-1.5 text-[11px] font-semibold text-gray-700 space-y-0.5">
                                 <div className="text-[11px] font-bold text-purple-900 bg-purple-50 px-1.5 py-0.5 rounded-md inline-block">
                                   Today: <strong>৳{metrics.todaySales.toLocaleString('en-US')}</strong>
+                                  <span className="ml-1 text-purple-400 text-[9px]">↗</span>
                                 </div>
                                 <div className="text-[10px] text-gray-500">
                                   Total Sales: <strong className="text-emerald-700 font-bold">৳{metrics.totalSales.toLocaleString('en-US')}</strong>
@@ -12767,6 +12774,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         <AdminStoreItemsModal
           shop={managingItemsShop}
           onClose={() => setManagingItemsShop(null)}
+        />
+      )}
+
+      {todaySalesShop && (
+        <ShopTodayOrdersModal
+          shop={todaySalesShop}
+          onClose={() => setTodaySalesShop(null)}
+          onSelectOrder={(orderId) => {
+            setTodaySalesShop(null);
+            setSelectedOrderId(orderId);
+          }}
         />
       )}
 

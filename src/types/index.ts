@@ -199,6 +199,10 @@ export interface Order {
   isStoreOrder?: boolean;
   isStoreClosedAtOrder?: boolean; // true if the store was closed when the order was placed
   creatorRole?: string;
+  creatorStoreId?: string;
+  creatorStoreName?: string;
+  creatorStorePhone?: string;
+  creatorStoreAddress?: string;
 
   // Out of service time scheduled orders
   isScheduled?: boolean;

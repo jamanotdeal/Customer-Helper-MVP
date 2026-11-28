@@ -11,9 +11,10 @@ import { fetchRoadRoute } from '@/lib/routeUtils';
 import { HelperActiveOrderView } from './HelperActiveOrderView';
 import { useModal } from './CustomModal';
 import { acceptOrderAsHelper } from '@/lib/helperOrders';
-import { Compass, Map as MapIcon, Layers, Clock, MapPin, Bike, Navigation, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Compass, Map as MapIcon, Layers, Clock, MapPin, Bike, Navigation, RefreshCw, AlertTriangle, Store } from 'lucide-react';
 import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { getSpiderfiedCoordinates, setupMarkerHoverElevation } from '@/utils/mapMarkerUtils';
+import { isOrderFromStore } from '@/utils/orderUtils';
 
 export const ExploreHelperView: React.FC = () => {
   // Leaflet consumes the drag itself, so the native pull gesture must be
@@ -457,15 +458,24 @@ export const ExploreHelperView: React.FC = () => {
             unacceptedOrders.map((order) => {
               const distanceKm = getOrderMinDistanceKm(user?.helperLocation, order);
               const elapsed = getElapsedTime(order);
+              const fromStore = isOrderFromStore(order);
               return (
                 <div
                   key={order.id}
                   className="rounded-3xl border border-gray-100 p-4 bg-white shadow-soft hover:shadow-md transition-all duration-300 space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="bg-slate-900 text-white font-black font-mono text-[10px] px-2 py-0.5 rounded-md">
-                      #{order.id}
-                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="bg-slate-900 text-white font-black font-mono text-[10px] px-2 py-0.5 rounded-md">
+                        #{order.id}
+                      </span>
+                      {fromStore && (
+                        <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-black shadow-xs shrink-0">
+                          <Store className="w-2.5 h-2.5 text-purple-600" />
+                          <span>Store</span>
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                       {distanceKm !== null && (
                         <span className="text-[10px] font-bold text-indigo-800 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-full inline-flex items-center gap-1">

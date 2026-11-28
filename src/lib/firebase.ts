@@ -4504,13 +4504,26 @@ class FallbackStore {
       console.warn('[Firestore] saveUser note (stored locally):', e?.message || e);
     }
 
-    // If user is a helper or has an application, sync application legalName & whatsapp and orders
-    const helperApp = Array.from(this.helperApplications.values()).find((a) => a.userId === user.uid);
+    // If user is a helper or has an application, sync application legalName, userName & whatsapp and orders
+    let helperApp = Array.from(this.helperApplications.values()).find((a) => a.userId === user.uid);
+    if (!helperApp) {
+      try {
+        const appSnap = await getDocs(query(collection(db, 'helperApplications'), where('userId', '==', user.uid)));
+        if (!appSnap.empty) {
+          helperApp = appSnap.docs[0].data() as HelperApplication;
+          this.helperApplications.set(helperApp.id || appSnap.docs[0].id, helperApp);
+        }
+      } catch (_) { }
+    }
     if (helperApp) {
       let appChanged = false;
       const updatedApp = { ...helperApp };
       if (mergedUser.displayName && mergedUser.displayName !== '?' && helperApp.legalName !== mergedUser.displayName) {
         updatedApp.legalName = mergedUser.displayName;
+        appChanged = true;
+      }
+      if (mergedUser.displayName && mergedUser.displayName !== '?' && helperApp.userName !== mergedUser.displayName) {
+        updatedApp.userName = mergedUser.displayName;
         appChanged = true;
       }
       const newPhone = mergedUser.alternativePhone || mergedUser.phoneNumber;
@@ -4520,6 +4533,8 @@ class FallbackStore {
       }
       if (appChanged) {
         this.helperApplications.set(helperApp.id, updatedApp);
+        this.scheduleLocalStoreSave();
+        this.notify();
         try {
           await setDoc(doc(db, 'helperApplications', helperApp.id), cleanForFirestore(updatedApp), { merge: true });
         } catch (_) { }
@@ -7229,7 +7244,10 @@ class FallbackStore {
           unpaidNetSales += net;
         }
 
-        if (isSameDay(parentOrder?.deliveredAt || so.updatedAt || so.createdAt)) {
+        const saleDateStr = parentOrder
+          ? (parentOrder.deliveredAt || parentOrder.createdAt)
+          : (so.createdAt || so.updatedAt);
+        if (isSameDay(saleDateStr)) {
           todaySales += price;
         }
       } else {
