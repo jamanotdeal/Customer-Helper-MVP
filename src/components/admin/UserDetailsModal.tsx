@@ -220,7 +220,15 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
   const [isEditingInfo, setIsEditingInfo] = useState(false);
   const [editName, setEditName] = useState(user?.displayName || '');
   const [editEmail, setEditEmail] = useState(user?.email || '');
-  const [editPhone, setEditPhone] = useState(user?.alternativePhone || '');
+  const [editPhone, setEditPhone] = useState(user?.alternativePhone || user?.phoneNumber || '');
+
+  useEffect(() => {
+    if (!isEditingInfo && user) {
+      setEditName(user.displayName || '');
+      setEditEmail(user.email || '');
+      setEditPhone(user.alternativePhone || user.phoneNumber || '');
+    }
+  }, [isEditingInfo, user?.uid, user?.displayName, user?.email, user?.alternativePhone, user?.phoneNumber]);
 
   // Edit Reward Coins states
   const [isEditingCoins, setIsEditingCoins] = useState(false);
@@ -322,11 +330,13 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
   const handleSaveInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
+    const trimmedPhone = editPhone.trim();
     const updatedUser = {
       ...user,
       displayName: editName.trim(),
       email: editEmail.trim() || '',
-      alternativePhone: editPhone.trim() || undefined,
+      alternativePhone: trimmedPhone || undefined,
+      ...(trimmedPhone ? { phoneNumber: trimmedPhone } : {}),
     };
     await fallbackStore.saveUser(updatedUser);
     setIsEditingInfo(false);
@@ -1246,7 +1256,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               if (user) {
                                 setEditName(user.displayName);
                                 setEditEmail(user.email || '');
-                                setEditPhone(user.alternativePhone || '');
+                                setEditPhone(user.alternativePhone || user.phoneNumber || '');
                               }
                             }}
                             className="py-1.5 px-3 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl text-xs font-extrabold transition-all"

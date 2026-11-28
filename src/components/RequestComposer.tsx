@@ -604,6 +604,12 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
         Boolean(user.storeId) ||
         (activeMode as string) === 'store'
       );
+      const creatorShop = isStoreUser
+        ? ((user.storeId ? fallbackStore.shops.get(user.storeId) : undefined) ||
+           Array.from(fallbackStore.shops.values()).find(
+             (s) => s.ownerUserId === user.uid || s.assignedUserIds?.includes(user.uid)
+           ))
+        : undefined;
 
       // Generate unique order ID
       let orderNum = Math.floor(Math.random() * 90000) + 10000;
@@ -637,6 +643,10 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
         coinsRedeemedForDelivery: isFree ? reqCoins : undefined,
         isStoreOrder: isStoreUser,
         creatorRole: isStoreUser ? 'store' : (user.isHelper ? 'helper' : 'customer'),
+        creatorStoreId: isStoreUser ? (creatorShop?.id || user.storeId || undefined) : undefined,
+        creatorStoreName: isStoreUser ? (creatorShop?.name || user.displayName || undefined) : undefined,
+        creatorStorePhone: isStoreUser ? (creatorShop?.whatsapp || creatorShop?.managerWhatsapp || user.alternativePhone || user.phoneNumber || undefined) : undefined,
+        creatorStoreAddress: isStoreUser ? (creatorShop?.location?.address || undefined) : undefined,
         appliedDuePayment: (unpaidDue && unpaidDue.totalAmount > 0)
           ? {
             amount: unpaidDue.totalAmount,

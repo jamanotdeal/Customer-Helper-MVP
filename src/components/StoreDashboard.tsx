@@ -2262,6 +2262,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       <CustomRequestModal
         isOpen={showCustomRequestModal}
         onClose={() => setShowCustomRequestModal(false)}
+        storeId={storeId}
         onOrderCreated={() => {
           setShowCustomRequestModal(false);
         }}

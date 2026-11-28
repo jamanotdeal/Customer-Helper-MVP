@@ -213,6 +213,7 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
 
     // Totals for Current Period
     let currentPeriodOrders = 0;
+    let currentPeriodDeliveredOrders = 0;
     let currentPeriodOrderValue = 0;
     let currentPeriodNewCustomers = 0;
     const currentPeriodDeliveryTimes: number[] = [];
@@ -222,12 +223,18 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
 
     // Totals for Previous Period
     let prevPeriodOrders = 0;
+    let prevPeriodDeliveredOrders = 0;
     let prevPeriodOrderValue = 0;
     let prevPeriodNewCustomers = 0;
     const prevPeriodDeliveryTimes: number[] = [];
     let prevPeriodRevenue = 0;
     let prevPeriodReviewCount = 0;
     let prevPeriodRatingSum = 0;
+
+    const safeNum = (v: unknown): number => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
 
     // Service Categories Breakdown
     const serviceCategoryMap: {
@@ -245,13 +252,15 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
       const createdTime = getTimestamp(o.createdAt);
       const deliveredTime = o.status === 'DELIVERED' ? getTimestamp(o.deliveredAt || o.updatedAt) : 0;
       const orderDateStr = createdTime ? getLocalYYYYMMDD(new Date(createdTime)) : '';
-      const orderFee = Number(o.deliveryFee || 0);
-      const productCost = Number(o.productCost || 0);
+      const orderFee = safeNum(o.deliveryFee);
+      const productCost = safeNum(o.productCost);
       const anyOrder = o as any;
+      const totalCostNum = safeNum(anyOrder.totalCost);
+      const totalPriceNum = safeNum(anyOrder.totalPrice);
       const goods = (o.items && Array.isArray(o.items) && o.items.length > 0)
-        ? o.items.reduce((sum, it: any) => sum + (Number(it?.price || 0) * Number(it?.quantity || it?.qty || 1)), 0)
-        : (productCost > 0 ? productCost : (Number(anyOrder.totalCost || 0) > orderFee ? Number(anyOrder.totalCost || 0) - orderFee : 0));
-      const orderTotalVal = (Number(anyOrder.totalPrice || 0) > 0) ? Number(anyOrder.totalPrice) : (goods + orderFee);
+        ? o.items.reduce((sum, it: any) => sum + (safeNum(it?.price) * (safeNum(it?.quantity ?? it?.qty) || 1)), 0)
+        : (productCost > 0 ? productCost : (totalCostNum > orderFee ? totalCostNum - orderFee : 0));
+      const orderTotalVal = totalPriceNum > 0 ? totalPriceNum : (goods + orderFee);
 
       // Orders created
       if (createdTime >= startMs && createdTime <= endMs) {
@@ -289,6 +298,7 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
         const durMins = getElapsedMinutes(o);
 
         if (timeForDelivery >= startMs && timeForDelivery <= endMs) {
+          currentPeriodDeliveredOrders++;
           currentPeriodRevenue += orderFee;
           if (durMins > 0 && durMins < 1440) {
             currentPeriodDeliveryTimes.push(durMins);
@@ -301,6 +311,7 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
             }
           }
         } else if (timeForDelivery >= prevStartMs && timeForDelivery <= prevEndMs) {
+          prevPeriodDeliveredOrders++;
           prevPeriodRevenue += orderFee;
           if (durMins > 0 && durMins < 1440) {
             prevPeriodDeliveryTimes.push(durMins);
@@ -405,11 +416,11 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
       };
     };
 
-    const currentAvgOrderSize = currentPeriodOrders > 0
-      ? Math.round(currentPeriodOrderValue / currentPeriodOrders)
+    const currentAvgOrderSize = currentPeriodDeliveredOrders > 0
+      ? Math.round(currentPeriodRevenue / currentPeriodDeliveredOrders)
       : 0;
-    const prevAvgOrderSize = prevPeriodOrders > 0
-      ? Math.round(prevPeriodOrderValue / prevPeriodOrders)
+    const prevAvgOrderSize = prevPeriodDeliveredOrders > 0
+      ? Math.round(prevPeriodRevenue / prevPeriodDeliveredOrders)
       : 0;
 
     const currentAvgDeliveryTime = currentPeriodDeliveryTimes.length > 0
@@ -1148,10 +1159,10 @@ export const GrowthAnalytics: React.FC<GrowthAnalyticsProps> = ({
           <p className="text-[11px] font-medium text-gray-400 mt-2">vs {analytics.totals.orders.prev} previously</p>
         </div>
 
-        {/* Card: Average Order Size */}
-        <div className="p-5 rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50/60 to-white shadow-soft">
+        {/* Card: Average Revenue Per Order */}
+        <div className="p-5 rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50/60 to-white shadow-soft" title="Average revenue per delivered order">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Avg Order Size</span>
+            <span className="text-xs font-bold text-blue-900 uppercase tracking-wider">Avg Revenue / Order</span>
             <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-600 flex items-center justify-center">
               <DollarSign className="w-4 h-4" />
             </div>

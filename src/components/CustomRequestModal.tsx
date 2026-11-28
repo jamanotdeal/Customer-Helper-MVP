@@ -4,12 +4,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
 import { useModal } from './CustomModal';
-import { Order, OrderItem, LocationData } from '@/types';
+import { Order, OrderItem, LocationData, StoreProduct } from '@/types';
 import { fallbackStore, saveCustomerSavedAddressToFirestore } from '@/lib/firebase';
 import { DEFAULT_SERVICES, calculateEstimatedFee, getServiceDescriptionHint, isOrderTimingOpen } from '@/lib/pricing';
 import {
   X, Sparkles, Send, MapPin, Phone, ArrowRight,
-  ShoppingBag, Pill, Utensils, Shirt, Package, AlertCircle, Check, ChevronDown
+  ShoppingBag, Pill, Utensils, Shirt, Package, AlertCircle, Check, ChevronDown,
+  Plus, Minus, Search, Loader2
 } from 'lucide-react';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { StorePickupInput } from './StorePickupInput';
@@ -27,6 +28,7 @@ interface CustomRequestModalProps {
   onClose: () => void;
   initialService?: string;
   initialDescription?: string;
+  storeId?: string;
   onOrderCreated?: (order: Order) => void;
   onSelectService?: (service: string) => void;
 }
@@ -46,10 +48,11 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   onClose,
   initialService,
   initialDescription,
+  storeId,
   onOrderCreated,
   onSelectService,
 }) => {
-  const { user, openAuthModal, updateCustomerPreferences } = useAuth();
+  const { user, openAuthModal, updateCustomerPreferences, activeMode } = useAuth();
   const { showAlert, showConfirm } = useModal();
 
   const [services, setServices] = useState<string[]>(() => {
@@ -82,6 +85,11 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   const [useFreeDelivery, setUseFreeDelivery] = useState(false);
   const [showInsufficientCoinsModal, setShowInsufficientCoinsModal] = useState(false);
 
+  const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+  const [isProductPickerOpen, setIsProductPickerOpen] = useState(false);
+  const [productSearchQuery, setProductSearchQuery] = useState('');
+
   // Sync services from settings
   useEffect(() => {
     const sync = () => {
@@ -95,6 +103,44 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
     sync();
     return fallbackStore.subscribe(sync);
   }, []);
+
+  // Load and sync store products when opened from store side
+  useEffect(() => {
+    if (!isOpen || !storeId) {
+      setStoreProducts([]);
+      return;
+    }
+    let isMounted = true;
+    const syncProducts = () => {
+      const shopObj = fallbackStore.shops.get(storeId);
+      const all = fallbackStore.getProductsForShop(storeId, shopObj?.ownerUserId);
+      all.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+      if (isMounted) {
+        setStoreProducts(all);
+      }
+      return all;
+    };
+
+    const existing = syncProducts();
+    const shopObj = fallbackStore.shops.get(storeId);
+    if (existing.length === 0) {
+      setLoadingProducts(true);
+    }
+    fallbackStore
+      .loadStoreProductsForShop(storeId, shopObj?.ownerUserId)
+      .finally(() => {
+        if (isMounted) {
+          syncProducts();
+          setLoadingProducts(false);
+        }
+      });
+
+    const unsub = fallbackStore.subscribe(syncProducts);
+    return () => {
+      isMounted = false;
+      unsub();
+    };
+  }, [isOpen, storeId]);
 
   const savedAddresses = React.useMemo(() => {
     if (!user?.uid) return [];
@@ -148,6 +194,8 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setIsDropdownOpen(false);
+      setIsProductPickerOpen(false);
+      setProductSearchQuery('');
       if (initialService !== undefined) {
         setSelectedService(initialService);
       }
@@ -171,6 +219,57 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   }, [isOpen, initialService, initialDescription, user?.uid]);
 
   if (!isOpen) return null;
+
+  const getProductLineRegex = (productName: string) => {
+    const escaped = productName.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`^${escaped}(?:\\s+x(\\d+))?$`, 'i');
+  };
+
+  const getProductQtyInDescription = (desc: string, productName: string): number => {
+    const name = productName.trim();
+    if (!name || !desc.trim()) return 0;
+    const regex = getProductLineRegex(name);
+    const tokens = desc.split(/[\n\r,၊，]+/).map((s) => s.trim()).filter(Boolean);
+    for (const token of tokens) {
+      const match = token.match(regex);
+      if (match) {
+        return match[1] ? Math.max(1, parseInt(match[1], 10) || 1) : 1;
+      }
+    }
+    return 0;
+  };
+
+  const setProductQtyInDescription = (product: StoreProduct, nextQty: number) => {
+    const productName = product.name.trim();
+    if (!productName) return;
+    const regex = getProductLineRegex(productName);
+    const formatted = nextQty > 1 ? `${productName} x${nextQty}` : productName;
+
+    setDescription((prev) => {
+      const lines = prev.split(/[\n\r,၊，]+/).map((s) => s.trim()).filter(Boolean);
+      const existingIdx = lines.findIndex((line) => regex.test(line));
+
+      if (nextQty <= 0) {
+        if (existingIdx === -1) return prev;
+        lines.splice(existingIdx, 1);
+        return lines.join('\n');
+      }
+
+      if (existingIdx !== -1) {
+        lines[existingIdx] = formatted;
+        return lines.join('\n');
+      }
+
+      const trimmedEnd = prev.trimEnd();
+      if (!trimmedEnd) return formatted;
+      if (trimmedEnd.endsWith(',') || trimmedEnd.endsWith('،') || prev.endsWith('\n')) {
+        return prev.endsWith('\n') ? `${prev}${formatted}` : `${trimmedEnd} ${formatted}`;
+      }
+      return `${trimmedEnd}\n${formatted}`;
+    });
+
+    if (error) setError('');
+  };
 
   const openDropdown = () => {
     if (triggerRef.current) {
@@ -293,6 +392,21 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
         orderNum = Math.floor(Math.random() * 900000) + 100000;
       }
 
+      const isStoreUser = Boolean(
+        storeId ||
+        (activeMode as string) === 'store' ||
+        user.isStoreApproved ||
+        user.role === 'store' ||
+        Boolean(user.storeId)
+      );
+      const resolvedStoreId = storeId || user.storeId;
+      const creatorShop = isStoreUser
+        ? ((resolvedStoreId ? fallbackStore.shops.get(resolvedStoreId) : undefined) ||
+           Array.from(fallbackStore.shops.values()).find(
+             (s) => s.ownerUserId === user.uid || s.assignedUserIds?.includes(user.uid)
+           ))
+        : undefined;
+
       const now = new Date().toISOString();
       const newOrder: Order = {
         id: `${orderNum}`,
@@ -313,6 +427,12 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
         isFreeDelivery: isFree || undefined,
         deliveryDiscountPercent: isFree ? discountPct : undefined,
         coinsRedeemedForDelivery: isFree ? reqCoins : undefined,
+        isStoreOrder: isStoreUser,
+        creatorRole: isStoreUser ? 'store' : (user.isHelper ? 'helper' : 'customer'),
+        creatorStoreId: isStoreUser ? (creatorShop?.id || resolvedStoreId || undefined) : undefined,
+        creatorStoreName: isStoreUser ? (creatorShop?.name || user.displayName || undefined) : undefined,
+        creatorStorePhone: isStoreUser ? (creatorShop?.whatsapp || creatorShop?.managerWhatsapp || user.alternativePhone || user.phoneNumber || undefined) : undefined,
+        creatorStoreAddress: isStoreUser ? (creatorShop?.location?.address || undefined) : undefined,
         createdAt: now,
         updatedAt: now,
         statusHistory: [
@@ -320,7 +440,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
             id: `sh-${Date.now()}`,
             status: 'PENDING',
             timestamp: now,
-            actor: 'Customer',
+            actor: isStoreUser ? 'Store' : 'Customer',
             note: isFree ? 'Custom request submitted (free delivery claimed)' : 'Custom request submitted',
           },
         ],
@@ -539,9 +659,24 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 
           {/* Description */}
           <div>
-            <label className="block text-[11px] font-bold text-gray-700 mb-1">
-              কী করতে হবে? (বিস্তারিত লিখুন) <span className="text-rose-500">*</span>
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block text-[11px] font-bold text-gray-700">
+                কী করতে হবে? (বিস্তারিত লিখুন) <span className="text-rose-500">*</span>
+              </label>
+              {storeId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProductSearchQuery('');
+                    setIsProductPickerOpen(true);
+                  }}
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition-colors cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Product</span>
+                </button>
+              )}
+            </div>
             <textarea
               required
               rows={3}
@@ -678,6 +813,209 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
           </div>
         </form>
       </div>
+
+      {/* Store Product Picker Modal */}
+      {isProductPickerOpen && storeId && (
+        <div
+          className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-150"
+          onClick={() => setIsProductPickerOpen(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[80vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+                  <Package className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-sm text-gray-900">Select Product</h4>
+                  <p className="text-[11px] text-gray-500 font-medium">
+                    {storeProducts.length}টি প্রোডাক্ট পাওয়া গেছে
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProductPickerOpen(false)}
+                className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 border-b border-gray-100 bg-gray-50/50">
+              <div className="relative">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={productSearchQuery}
+                  onChange={(e) => setProductSearchQuery(e.target.value)}
+                  placeholder="প্রোডাক্টের নাম দিয়ে খুঁজুন..."
+                  autoFocus
+                  className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-gray-200 bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-gray-100 p-2">
+              {loadingProducts && storeProducts.length === 0 ? (
+                <div className="py-12 flex flex-col items-center justify-center text-gray-400 space-y-2">
+                  <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+                  <p className="text-xs font-medium">প্রোডাক্ট লোড হচ্ছে...</p>
+                </div>
+              ) : (() => {
+                const q = productSearchQuery.trim().toLowerCase();
+                const filtered = q
+                  ? storeProducts.filter(
+                      (p) =>
+                        p.name.toLowerCase().includes(q) ||
+                        (p.category && p.category.toLowerCase().includes(q))
+                    )
+                  : storeProducts;
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="py-12 text-center px-4">
+                      <Package className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                      <p className="text-xs font-bold text-gray-700">
+                        {storeProducts.length === 0 ? 'কোনো প্রোডাক্ট পাওয়া যায়নি' : 'কোনো মিল পাওয়া যায়নি'}
+                      </p>
+                      <p className="text-[11px] text-gray-400 mt-0.5">
+                        {storeProducts.length === 0
+                          ? 'আপনার দোকানে কোনো প্রোডাক্ট যোগ করা নেই।'
+                          : 'অন্য নাম দিয়ে খুঁজে দেখুন।'}
+                      </p>
+                    </div>
+                  );
+                }
+
+                return filtered.map((product) => {
+                  const currentQty = getProductQtyInDescription(description, product.name);
+                  const isAdded = currentQty > 0;
+                  return (
+                    <div
+                      key={product.id}
+                      className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl transition-colors ${
+                        isAdded ? 'bg-emerald-50/60' : 'hover:bg-gray-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-xl bg-gray-100 border border-gray-200/70 overflow-hidden shrink-0 flex items-center justify-center">
+                          {product.photoUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={product.photoUrl}
+                              alt={product.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <Package className="w-4 h-4 text-gray-400" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs font-bold text-gray-900 truncate">
+                              {product.name}
+                            </p>
+                            {isAdded && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 shrink-0">
+                                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                                Added
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            {product.unit && (
+                              <span className="text-[10px] font-medium text-gray-500">
+                                {product.unit}
+                              </span>
+                            )}
+                            {product.price > 0 && (
+                              <span className="text-[10px] font-bold text-emerald-700">
+                                ৳{product.price}
+                              </span>
+                            )}
+                            {product.inStock === false && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-50 text-rose-600">
+                                স্টক নেই
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isAdded ? (
+                        <div className="flex items-center gap-1 shrink-0 bg-white border border-emerald-200 rounded-xl p-0.5 shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => setProductQtyInDescription(product, currentQty - 1)}
+                            aria-label="Decrease quantity"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-600 hover:bg-gray-100 active:scale-95 transition-all cursor-pointer"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <input
+                            type="number"
+                            min={1}
+                            value={currentQty}
+                            onChange={(e) => {
+                              const parsed = parseInt(e.target.value, 10);
+                              if (!isNaN(parsed) && parsed >= 1) {
+                                setProductQtyInDescription(product, parsed);
+                              }
+                            }}
+                            aria-label="Quantity"
+                            className="w-9 text-center text-xs font-extrabold text-gray-900 bg-transparent outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setProductQtyInDescription(product, currentQty + 1)}
+                            aria-label="Increase quantity"
+                            className="w-7 h-7 rounded-lg flex items-center justify-center text-emerald-700 bg-emerald-50 hover:bg-emerald-100 active:scale-95 transition-all cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setProductQtyInDescription(product, 1)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1.5 rounded-xl shrink-0 transition-colors cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+
+            <div className="px-4 py-3 border-t border-gray-100 bg-gray-50/60 flex items-center justify-between gap-3">
+              <span className="text-[11px] font-semibold text-gray-500">
+                {(() => {
+                  const addedCount = storeProducts.filter(
+                    (p) => getProductQtyInDescription(description, p.name) > 0
+                  ).length;
+                  return addedCount > 0
+                    ? `${addedCount}টি প্রোডাক্ট যোগ করা হয়েছে`
+                    : 'প্রোডাক্ট যোগ করতে Add ক্লিক করুন';
+                })()}
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsProductPickerOpen(false)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Insufficient Coins Modal */}
       {showInsufficientCoinsModal && (

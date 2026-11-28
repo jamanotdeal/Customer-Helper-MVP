@@ -7,6 +7,7 @@ import { fetchRoadRoute } from '@/lib/routeUtils';
 import { getElapsedTime, getOrderEffectiveElapsedMs } from '@/lib/timeUtils';
 import { useSecondTick } from '@/hooks/useSecondTick';
 import { fallbackStore } from '@/lib/firebase';
+import { isOrderFromStore } from '@/utils/orderUtils';
 import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { getSpiderfiedCoordinates, setupMarkerHoverElevation } from '@/utils/mapMarkerUtils';
 
@@ -1096,9 +1097,17 @@ export const DedicatedHelperMapView: React.FC<DedicatedHelperMapViewProps> = ({
                   {selectedOrder.status}
                 </span>
               </div>
-              <span className="inline-block mt-1 bg-slate-800 text-cyan-300 font-black font-mono text-[10px] px-2 py-0.5 rounded-md border border-slate-700">
-                #{selectedOrder.id}
-              </span>
+              <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                <span className="inline-block bg-slate-800 text-cyan-300 font-black font-mono text-[10px] px-2 py-0.5 rounded-md border border-slate-700">
+                  #{selectedOrder.id}
+                </span>
+                {isOrderFromStore(selectedOrder) && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-500/25 text-purple-200 border border-purple-400/50 text-[10px] font-black">
+                    <Store className="w-2.5 h-2.5 text-purple-300" />
+                    <span>Store</span>
+                  </span>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-1.5 text-sm font-extrabold text-red-500 bg-red-950/60 px-3 py-1.5 rounded-xl border border-red-500/40 shrink-0 shadow-sm">
               <Clock className="w-4 h-4 text-red-500 animate-pulse" />

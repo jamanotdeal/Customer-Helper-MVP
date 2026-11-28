@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Order, WithdrawalRequest, OrderFeedback } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
-import { calculateHelperCommission } from '@/lib/pricing';
+import { calculateHelperCommission, calculateCustomStoreFee } from '@/lib/pricing';
 import { useModal } from '../CustomModal';
 import {
   X,
@@ -527,6 +527,9 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
 
     // Total receivable by admin = total delivery collected + returnable store amounts + non-acceptable store commissions
     const totalAdminReceivable = totalCollected + returnableStoreAmount + nonAcceptableStoreCommission;
+    const completedCount = filteredDeliveredOrders.length;
+    const avgRevenuePerOrder = completedCount > 0 ? Math.round(totalCollected / completedCount) : 0;
+    const avgPlatformSharePerOrder = completedCount > 0 ? Math.round(totalPlatformShare / completedCount) : 0;
 
     return {
       totalCollected,
@@ -534,8 +537,10 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       totalPlatformShare,
       paidCommission,
       dueCommission: Math.max(0, totalPlatformShare - paidCommission),
-      completedCount: filteredDeliveredOrders.length,
+      completedCount,
       avgDeliveryTimeText: performanceKPIs.avgDeliveryTimeText,
+      avgRevenuePerOrder,
+      avgPlatformSharePerOrder,
       totalStoreOrdersAmount,
       returnableStoreAmount,
       nonAcceptableStoreCommission,
@@ -813,8 +818,29 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
 
   // Pagination for Earnings tab
   const [earningsPage, setEarningsPage] = useState(1);
+  const [earningsSubTab, setEarningsSubTab] = useState<'ORDERS' | 'PER_STORE_CHARGES'>('ORDERS');
   const [showStoreOrdersPanel, setShowStoreOrdersPanel] = useState(false);
   const [storeOrdersFilter, setStoreOrdersFilter] = useState<'ALL' | 'RETURNABLE' | 'NON_STORE'>('ALL');
+
+  const getShopOrderCommissionInfo = useCallback((so: { shopId: string; price?: number }): { amount: number; rate: number } => {
+    const price = so.price || 0;
+    if (price <= 0 || so.shopId === 'myself') return { amount: 0, rate: 0 };
+    const shop = fallbackStore.shops.get(so.shopId);
+    let commissionRate = Number(shop?.commissionPercent);
+    if (isNaN(commissionRate) || shop?.commissionPercent === undefined) {
+      const storeApplications = Array.from(fallbackStore.storeApplications.values());
+      const app = storeApplications.find(
+        (a) => a.id === shop?.applicationId || (shop?.ownerUserId && a.userId === shop.ownerUserId)
+      );
+      commissionRate = Number(app?.commissionPercent) || 0;
+    }
+    const amount = commissionRate > 0 ? Math.round(price * (commissionRate / 100)) : 0;
+    return { amount, rate: commissionRate > 0 ? commissionRate : 0 };
+  }, []);
+
+  const getShopOrderCommission = useCallback((so: { shopId: string; price?: number }) => {
+    return getShopOrderCommissionInfo(so).amount;
+  }, [getShopOrderCommissionInfo]);
 
   // Helper to check if an order has returnable store amount (partner / registered store orders)
   const orderHasReturnableStore = useCallback((ord: Order): boolean => {
@@ -829,19 +855,19 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
     });
   }, []);
 
-  // Helper to check if an order has non-store / non-partner store commission
+  // Helper to check if an order has non-store / non-partner store commission (> 0)
   const orderHasNonStoreCommission = useCallback((ord: Order): boolean => {
     const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
-    if (shopOrders.length === 0) return true; // Direct/non-partner store purchase
+    if (shopOrders.length === 0) return false;
     return shopOrders.some((so) => {
       const price = so.price || 0;
       if (price <= 0) return false;
       const isMyself = so.shopId === 'myself';
       const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
       const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
-      return !canReceive;
+      return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
     });
-  }, []);
+  }, [getShopOrderCommissionInfo]);
 
   const allStoreOrdersDelivered = useMemo(() => {
     return filteredDeliveredOrders.filter(isOrderPlacedToStore);
@@ -865,21 +891,95 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
     return allStoreOrdersDelivered;
   }, [allStoreOrdersDelivered, storeOrdersFilter, orderHasReturnableStore, orderHasNonStoreCommission]);
 
+  const getVisibleShopOrders = useCallback((ordId: string) => {
+    const shopOrders = fallbackStore.getShopOrdersForOrder(ordId).filter((so) => so.status !== 'CANCELED');
+    if (storeOrdersFilter !== 'NON_STORE') return shopOrders;
+    return shopOrders.filter((so) => {
+      const isMyself = so.shopId === 'myself';
+      const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
+      const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
+      return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
+    });
+  }, [storeOrdersFilter, getShopOrderCommissionInfo]);
+
   const displayedStoreGMV = useMemo(() => {
     return displayedStoreOrders.reduce((sum, ord) => {
-      const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
+      const shopOrders = getVisibleShopOrders(ord.id);
       const orderTotal = shopOrders.length > 0
         ? shopOrders.reduce((s, so) => s + (so.price || 0), 0)
         : (ord.productCost || 0);
       return sum + orderTotal;
     }, 0);
-  }, [displayedStoreOrders]);
+  }, [displayedStoreOrders, getVisibleShopOrders]);
+
+  const displayedStoreCommission = useMemo(() => {
+    return displayedStoreOrders.reduce((sum, ord) => {
+      const shopOrders = getVisibleShopOrders(ord.id);
+      const ordComm = shopOrders.reduce((s, so) => s + getShopOrderCommission(so), 0);
+      return sum + ordComm;
+    }, 0);
+  }, [displayedStoreOrders, getVisibleShopOrders, getShopOrderCommission]);
   const earningsPageSize = 10;
   const totalEarningsPages = Math.ceil(sortedDeliveredOrders.length / earningsPageSize) || 1;
   const paginatedDeliveredOrders = sortedDeliveredOrders.slice(
     (earningsPage - 1) * earningsPageSize,
     earningsPage * earningsPageSize
   );
+
+  // Per Store charges (unlisted store fees across delivered orders in range)
+  const perStoreChargeEntries = useMemo(() => {
+    const shopsList = Array.from(fallbackStore.shops.values());
+    return sortedDeliveredOrders
+      .map((ord) => {
+        const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
+        const feeInfo = calculateCustomStoreFee(ord, shopOrders, fallbackStore.pricingSettings, fallbackStore.shops);
+        if (feeInfo.totalFee <= 0) return null;
+
+        const unlistedNames: string[] = [];
+        const seenKeys = new Set<string>();
+        shopOrders
+          .filter((so) => so.shopId === 'myself')
+          .forEach((so) => {
+            const rawName = (so.sellerName || so.shopName || '').trim();
+            const lowerName = rawName.toLowerCase();
+            const phone = (so.sellerPhone || '').trim().replace(/\D/g, '');
+            let isListed = false;
+            if (so.matchedShopId) {
+              const matched = shopsList.find((s) => s && !s.isBlocked && s.id === so.matchedShopId);
+              if (matched) {
+                const sName = (matched.name || '').trim().toLowerCase();
+                if (!lowerName || lowerName === sName || lowerName === 'myself') {
+                  isListed = true;
+                }
+              }
+            }
+            if (!isListed && lowerName && lowerName !== 'myself') {
+              const nameMatch = shopsList.find((s) => s && !s.isBlocked && (s.name || '').trim().toLowerCase() === lowerName);
+              if (nameMatch) isListed = true;
+            }
+            if (!isListed) {
+              const key = (lowerName || phone) ? `${lowerName}::${phone}` : so.id;
+              if (!seenKeys.has(key)) {
+                seenKeys.add(key);
+                unlistedNames.push(rawName && lowerName !== 'myself' ? rawName : 'Unlisted Store');
+              }
+            }
+          });
+
+        return {
+          order: ord,
+          count: feeInfo.count,
+          unitFee: feeInfo.unitFee,
+          totalFee: feeInfo.totalFee,
+          unlistedNames,
+        };
+      })
+      .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+  }, [sortedDeliveredOrders]);
+
+  const totalPerStoreCharges = useMemo(() => {
+    return perStoreChargeEntries.reduce((sum, e) => sum + e.totalFee, 0);
+  }, [perStoreChargeEntries]);
 
   // Pagination for All Jobs tab
   const totalJobsPages = Math.ceil(tabJobsFiltered.length / pageSize) || 1;
@@ -991,7 +1091,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
     const helperTarget: HelperExportTarget = {
       id: helperId,
       name: userProfile?.displayName || application?.legalName || helperName,
-      phone: userProfile?.phoneNumber || userProfile?.alternativePhone || application?.whatsapp || 'N/A',
+      phone: userProfile?.alternativePhone || userProfile?.phoneNumber || application?.whatsapp || 'N/A',
       nid: application?.nid || (userProfile as any)?.nid || 'N/A',
       helperType: userProfile?.helperType || 'commuter',
       status: application?.status || 'APPROVED',
@@ -1762,7 +1862,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
             {activeTab === 'EARNINGS' && (
               <div className="space-y-3">
                 {/* Stats Summary Bar — Row 1: Delivery & Earnings */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 pb-2 bg-indigo-50/50 border border-gray-200 rounded-t-3xl text-center text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 p-3.5 pb-2 bg-indigo-50/50 border border-gray-200 rounded-t-3xl text-center text-xs">
                   <div className="p-2.5 bg-white rounded-2xl border border-gray-200/80 shadow-xs">
                     <span className="text-[10px] font-bold text-gray-400 uppercase block">Total Collected</span>
                     <span className="text-lg font-black text-indigo-950">৳{earningsMetrics.totalCollected}</span>
@@ -1798,6 +1898,11 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     <span className="text-[10px] font-bold text-gray-400 uppercase block">Delivered</span>
                     <span className="text-lg font-black text-gray-800">{earningsMetrics.completedCount} jobs</span>
                     <span className="text-[9px] text-gray-400 block">Avg: {earningsMetrics.avgDeliveryTimeText}</span>
+                  </div>
+                  <div className="p-2.5 bg-white rounded-2xl border border-blue-200 shadow-xs col-span-2 sm:col-span-1">
+                    <span className="text-[10px] font-bold text-blue-700 uppercase block">Avg Revenue / Order</span>
+                    <span className="text-lg font-black text-blue-900">৳{earningsMetrics.avgRevenuePerOrder}</span>
+                    <span className="text-[9px] text-blue-600/80 block">Platform: ৳{earningsMetrics.avgPlatformSharePerOrder} / order</span>
                   </div>
                 </div>
 
@@ -1871,16 +1976,109 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-gray-500 px-1 pt-1">
-                  <span className="font-bold">
-                    Showing delivered orders for: <strong className="text-gray-900">{presetLabels[activePreset]}</strong> ({filteredDeliveredOrders.length} orders)
-                  </span>
-                  <span className="font-semibold text-emerald-700">
+                {/* Earnings History Sub-tabs */}
+                <div className="flex items-center justify-between flex-wrap gap-2 px-1 pt-1">
+                  <div className="inline-flex items-center gap-1 p-1 bg-gray-100 rounded-xl border border-gray-200 text-xs font-extrabold">
+                    <button
+                      type="button"
+                      onClick={() => setEarningsSubTab('ORDERS')}
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                        earningsSubTab === 'ORDERS'
+                          ? 'bg-white text-purple-950 shadow-xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      }`}
+                    >
+                      Delivered Orders ({filteredDeliveredOrders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEarningsSubTab('PER_STORE_CHARGES')}
+                      className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
+                        earningsSubTab === 'PER_STORE_CHARGES'
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'text-indigo-800 hover:bg-indigo-50'
+                      }`}
+                    >
+                      <Store className="w-3.5 h-3.5" />
+                      <span>Per Store charges ({perStoreChargeEntries.length})</span>
+                      {totalPerStoreCharges > 0 && (
+                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${
+                          earningsSubTab === 'PER_STORE_CHARGES'
+                            ? 'bg-white/20 text-white'
+                            : 'bg-indigo-100 text-indigo-800'
+                        }`}>
+                          ৳{totalPerStoreCharges}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+                  <span className="font-semibold text-emerald-700 text-xs">
                     Total Helper Earned: ৳{earningsMetrics.totalEarned} • Total Collected: ৳{earningsMetrics.totalCollected}
                   </span>
                 </div>
 
-                {paginatedDeliveredOrders.length === 0 ? (
+                {earningsSubTab === 'PER_STORE_CHARGES' ? (
+                  perStoreChargeEntries.length === 0 ? (
+                    <div className="py-12 text-center text-gray-400 space-y-2 bg-white rounded-3xl border border-gray-200">
+                      <Store className="w-10 h-10 mx-auto text-gray-300" />
+                      <p className="font-bold text-gray-600">No Per Store charges for unlisted stores in this date range.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="p-3 rounded-2xl bg-indigo-50 border border-indigo-200 flex items-center justify-between flex-wrap gap-2 text-xs">
+                        <span className="font-extrabold text-indigo-950">
+                          Unlisted Store Fees ({perStoreChargeEntries.length} orders • {presetLabels[activePreset]})
+                        </span>
+                        <span className="font-black text-indigo-800 text-sm">
+                          Total Charged: ৳{totalPerStoreCharges}
+                        </span>
+                      </div>
+
+                      {perStoreChargeEntries.map(({ order: ord, count, unitFee, totalFee, unlistedNames }) => (
+                        <div
+                          key={ord.id}
+                          className="p-3.5 rounded-2xl bg-white border border-indigo-200/80 hover:border-indigo-400 hover:shadow-xs transition-all flex items-start justify-between gap-3"
+                        >
+                          <div className="space-y-1 min-w-0 flex-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedOrderId(ord.id)}
+                                className="font-black text-indigo-900 hover:underline cursor-pointer"
+                              >
+                                #{ord.id}
+                              </button>
+                              <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                                {count} {count > 1 ? 'unlisted stores' : 'unlisted store'} × ৳{unitFee}
+                              </span>
+                              <span className="text-[10px] text-gray-400 font-semibold">
+                                {new Date(ord.deliveredAt || ord.updatedAt || ord.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-gray-800">
+                              {unlistedNames.length > 0 ? unlistedNames.join(', ') : (ord.title || 'Unlisted Store Purchase')}
+                            </p>
+                            <p className="text-[11px] text-gray-500">
+                              Customer: <strong className="text-gray-700">{ord.customerName}</strong>
+                              {ord.customerPhone ? ` · ${ord.customerPhone}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="text-right shrink-0 space-y-1">
+                            <span className="block text-sm font-black text-indigo-800">+৳{totalFee}</span>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrderId(ord.id)}
+                              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-extrabold text-[10px] transition-colors cursor-pointer"
+                            >
+                              Order Details <ChevronRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : paginatedDeliveredOrders.length === 0 ? (
                   <div className="py-12 text-center text-gray-400 space-y-2 bg-white rounded-3xl border border-gray-200">
                     <ShoppingBag className="w-10 h-10 mx-auto text-gray-300" />
                     <p className="font-bold text-gray-600">No completed earnings found in this date range.</p>
@@ -1991,7 +2189,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                   </div>
                 )}
 
-                {filteredDeliveredOrders.length > earningsPageSize && (
+                {earningsSubTab === 'ORDERS' && filteredDeliveredOrders.length > earningsPageSize && (
                   <PaginationControl
                     currentPage={earningsPage}
                     totalPages={totalEarningsPages}
@@ -2500,7 +2698,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     {storeOrdersFilter === 'NON_STORE' && 'Non-Store Commission Orders'}
                   </h2>
                   <p className="text-[11px] text-amber-700 mt-0.5">
-                    {displayedStoreOrders.length} orders • Total ৳{displayedStoreGMV}
+                    {displayedStoreOrders.length} orders • Total ৳{displayedStoreGMV} • Comm: <strong className="text-orange-800">৳{displayedStoreCommission}</strong>
                   </p>
                 </div>
                 <button
@@ -2560,9 +2758,18 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
               ) : (
                 displayedStoreOrders.map((ord) => {
                   const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
-                  const orderTotal = shopOrders.length > 0
-                    ? shopOrders.reduce((s, so) => s + (so.price || 0), 0)
+                  const visibleShopOrders = storeOrdersFilter === 'NON_STORE'
+                    ? shopOrders.filter((so) => {
+                        const isMyself = so.shopId === 'myself';
+                        const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
+                        const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
+                        return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
+                      })
+                    : shopOrders;
+                  const orderTotal = visibleShopOrders.length > 0
+                    ? visibleShopOrders.reduce((s, so) => s + (so.price || 0), 0)
                     : (ord.productCost || 0);
+                  const orderComm = visibleShopOrders.reduce((s, so) => s + getShopOrderCommissionInfo(so).amount, 0);
                   const itemsSummary = ord.items && ord.items.length > 0
                     ? ord.items.map((i) => `${i.name}${i.qty ? ` (${i.qty})` : ''}`).join(', ')
                     : ord.title || 'Store Request';
@@ -2589,6 +2796,11 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                           )}
                         </div>
                         <div className="flex items-center gap-2">
+                          {orderComm > 0 && (
+                            <span className="text-[9px] font-black px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200">
+                              Comm: ৳{orderComm}
+                            </span>
+                          )}
                           <span className="text-[10px] font-black text-amber-900">৳{orderTotal}</span>
                           <button
                             type="button"
@@ -2610,11 +2822,12 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                       </div>
 
                       {/* Shop orders with items */}
-                      {shopOrders.length > 0 ? (
+                      {visibleShopOrders.length > 0 ? (
                         <div className="px-3.5 pb-3 space-y-2 pt-1">
-                          {shopOrders.map((so) => {
+                          {visibleShopOrders.map((so) => {
                             const items = so.itemsWithPrice || [];
                             const soTotal = so.price || 0;
+                            const soCommInfo = getShopOrderCommissionInfo(so);
                             const isMyself = so.shopId === 'myself';
                             const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
                             const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
@@ -2635,6 +2848,11 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                                     ) : (
                                       <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200">
                                         Non-Partner Store
+                                      </span>
+                                    )}
+                                    {soCommInfo.amount > 0 && (
+                                      <span className="text-[8px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        Comm: ৳{soCommInfo.amount} ({soCommInfo.rate}%)
                                       </span>
                                     )}
                                     <span className="text-[10px] font-black text-amber-800">৳{soTotal}</span>
