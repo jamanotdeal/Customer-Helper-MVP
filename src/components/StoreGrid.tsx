@@ -8,7 +8,7 @@ import { Clock, Store, CircleDot, X, Package, ArrowLeft, Plus, Minus, Check, Sea
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { StoreProductManager } from './StoreProductManager';
-import { DEFAULT_SERVICES, isShopMatchingService } from '@/lib/pricing';
+import { DEFAULT_SERVICES, isShopMatchingService, parseStoreTypes, resolveShopStoreType } from '@/lib/pricing';
 import { hapticFeedback } from '@/lib/native';
 import { sortShopsByFeedbackAndNew } from '@/utils/storeRanking';
 
@@ -97,6 +97,9 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
   const [serviceStoreTypeMap, setServiceStoreTypeMap] = useState<Record<string, string[]> | undefined>(() => {
     return fallbackStore.pricingSettings?.serviceStoreTypeMap;
   });
+  const [configuredStoreTypes, setConfiguredStoreTypes] = useState<string[]>(() => {
+    return parseStoreTypes(fallbackStore.pricingSettings?.storeTypes);
+  });
 
   // Default no service selected
   const [internalSelectedService, setInternalSelectedService] = useState<string>('');
@@ -130,7 +133,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
     let savedService = '';
     try {
       savedService = localStorage.getItem('customer_selected_service') || '';
-    } catch {}
+    } catch { }
 
     const hasService = Boolean(currentService || savedService);
 
@@ -204,6 +207,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       const svcs = adminServices && adminServices.length > 0 ? adminServices : DEFAULT_SERVICES;
       setServicesList(svcs);
       setServiceStoreTypeMap(fallbackStore.pricingSettings?.serviceStoreTypeMap);
+      setConfiguredStoreTypes(parseStoreTypes(fallbackStore.pricingSettings?.storeTypes));
       if (propSelectedService === undefined) {
         setInternalSelectedService((prev) => {
           if (prev && !svcs.includes(prev)) {
@@ -227,7 +231,8 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       isShopMatchingService(
         s,
         currentService,
-        serviceStoreTypeMap
+        serviceStoreTypeMap,
+        configuredStoreTypes
       )
     );
     const sorted = sortShopsByFeedbackAndNew(
@@ -274,7 +279,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
     return deduplicated.filter(
       (shop) => fallbackStore.getProductsForShop(shop.id, shop.ownerUserId).length > 0
     );
-  }, [shops, currentService, serviceStoreTypeMap]);
+  }, [shops, currentService, serviceStoreTypeMap, configuredStoreTypes]);
 
   const visible = filteredShops.slice(0, visibleCount);
   const hasMore = filteredShops.length > visibleCount;
@@ -312,9 +317,8 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       <div className="space-y-3">
         {/* Custom Service Selection Dropdown */}
         <div
-          className={`relative w-full transition-all duration-300 ${
-            isDropdownOpen ? 'z-30' : isHighlighted ? 'z-20' : 'z-10'
-          }`}
+          className={`relative w-full transition-all duration-300 ${isDropdownOpen ? 'z-30' : isHighlighted ? 'z-20' : 'z-10'
+            }`}
           ref={dropdownRef}
         >
           {/* Animated Tooltip Bubble pointing to the dropdown (Contained to prevent horizontal scrolling) */}
@@ -334,13 +338,12 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
               setIsHighlighted(false);
               setIsDropdownOpen((prev) => !prev);
             }}
-            className={`relative w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition-all cursor-pointer bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 text-white shadow-md active:scale-[0.99] ${
-              isHighlighted
-                ? 'border-amber-300 ring-2 ring-amber-300 shadow-lg shadow-amber-400/30 animate-pulse'
-                : isDropdownOpen
+            className={`relative w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition-all cursor-pointer bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 text-white shadow-md active:scale-[0.99] ${isHighlighted
+              ? 'border-amber-300 ring-2 ring-amber-300 shadow-lg shadow-amber-400/30 animate-pulse'
+              : isDropdownOpen
                 ? 'border-emerald-300 ring-2 ring-emerald-400/40 shadow-lg shadow-emerald-600/25'
                 : 'border-emerald-500/80 hover:border-emerald-400 hover:shadow-lg shadow-emerald-600/20'
-            }`}
+              }`}
             aria-expanded={isDropdownOpen}
             aria-haspopup="listbox"
           >
@@ -365,11 +368,10 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
             </div>
 
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 ${
-                isDropdownOpen
-                  ? 'bg-white text-emerald-700 rotate-180 shadow-xs'
-                  : 'bg-white/20 border border-white/25 text-white'
-              }`}
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 ${isDropdownOpen
+                ? 'bg-white text-emerald-700 rotate-180 shadow-xs'
+                : 'bg-white/20 border border-white/25 text-white'
+                }`}
             >
               <ChevronDown className="w-4 h-4 stroke-[2.5]" />
             </div>
@@ -392,19 +394,17 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
                         setIsHighlighted(false);
                         handleSelectService(svc);
                       }}
-                      className={`w-full flex items-center justify-between px-4 py-3 text-left transition-colors cursor-pointer ${
-                        isSelected
-                          ? 'bg-emerald-50 text-emerald-950 font-black'
-                          : 'hover:bg-gray-50 text-gray-800 font-bold'
-                      }`}
+                      className={`w-full flex items-center justify-between px-4 py-3 text-left transition-colors cursor-pointer ${isSelected
+                        ? 'bg-emerald-50 text-emerald-950 font-black'
+                        : 'hover:bg-gray-50 text-gray-800 font-bold'
+                        }`}
                     >
                       <div className="flex items-center gap-2.5 truncate">
                         <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${
-                            isSelected
-                              ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
-                              : `${info.bgClass} ${info.borderClass} ${info.colorClass}`
-                          }`}
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${isSelected
+                            ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
+                            : `${info.bgClass} ${info.borderClass} ${info.colorClass}`
+                            }`}
                         >
                           <SvcIcon className="w-3.5 h-3.5" />
                         </div>
@@ -507,6 +507,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
               <StoreCard
                 key={shop.id}
                 shop={shop}
+                storeTypes={configuredStoreTypes}
                 onClick={handleStoreClick}
               />
             ))}
@@ -535,6 +536,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       {selectedShop && (
         <StoreDetailModal
           shop={selectedShop}
+          storeTypes={configuredStoreTypes}
           isOwner={isOwnerOfSelectedShop}
           onClose={() => setSelectedShop(null)}
         />
@@ -545,11 +547,13 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
 interface StoreCardProps {
   shop: Shop;
+  storeTypes: string[];
   onClick?: (shop: Shop) => void;
 }
 
-const StoreCard: React.FC<StoreCardProps> = ({ shop, onClick }) => {
+const StoreCard: React.FC<StoreCardProps> = ({ shop, storeTypes, onClick }) => {
   const isOpen = isShopOpenNow(shop);
+  const displayCategory = resolveShopStoreType(shop, storeTypes);
 
   return (
     <button
@@ -598,9 +602,9 @@ const StoreCard: React.FC<StoreCardProps> = ({ shop, onClick }) => {
         )}
 
         {/* Category or type */}
-        {(shop.category || shop.type) && (
+        {displayCategory && (
           <p className="text-[10px] text-gray-400 truncate">
-            {shop.category || shop.type}
+            {displayCategory}
           </p>
         )}
       </div>
@@ -611,12 +615,14 @@ const StoreCard: React.FC<StoreCardProps> = ({ shop, onClick }) => {
 // ─── Store Detail Modal ───────────────────────────────────────────────────────
 interface StoreDetailModalProps {
   shop: Shop;
+  storeTypes: string[];
   isOwner: boolean;
   onClose: () => void;
 }
 
-const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, isOwner, onClose }) => {
+const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, storeTypes, isOwner, onClose }) => {
   const isOpen = isShopOpenNow(shop);
+  const displayCategory = resolveShopStoreType(shop, storeTypes);
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'products' | 'manage'>('products');
@@ -678,8 +684,8 @@ const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, isOwner, onCl
                 </span>
               )}
             </div>
-            {(shop.category || shop.type) && (
-              <p className="text-xs text-gray-500 font-medium mt-0.5">{shop.category || shop.type}</p>
+            {displayCategory && (
+              <p className="text-xs text-gray-500 font-medium mt-0.5">{displayCategory}</p>
             )}
             {(shop.openingTime || shop.closingTime) && (
               <p className="text-[11px] text-gray-400 flex items-center gap-1 mt-0.5">
@@ -868,10 +874,10 @@ const ProductCard: React.FC<ProductCardProps> = ({ product: p, isStoreOpen, shop
   return (
     <div
       className={`bg-white rounded-2xl border p-2.5 sm:p-3 flex flex-col justify-between transition-all shadow-xs ${qty > 0
-          ? 'border-emerald-500 ring-2 ring-emerald-500/10'
-          : unavailable
-            ? 'opacity-60 border-gray-100'
-            : 'border-gray-100 hover:border-emerald-200'
+        ? 'border-emerald-500 ring-2 ring-emerald-500/10'
+        : unavailable
+          ? 'opacity-60 border-gray-100'
+          : 'border-gray-100 hover:border-emerald-200'
         }`}
     >
       {/* Photo & Badges */}
