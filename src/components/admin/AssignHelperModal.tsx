@@ -309,6 +309,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
     const outcome = await fallbackStore.updateOrder(order.id, (o) => {
       const isPending = o.status === 'PENDING';
       const updatedStatus = isPending ? 'ACCEPTED' : o.status;
+      const isCanceled = updatedStatus === 'CANCELED';
       return {
         ...o,
         helperId: helper.userId,
@@ -316,6 +317,12 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
         helperPhone: helper.phone,
         status: updatedStatus,
         acceptedAt: isPending ? new Date().toISOString() : o.acceptedAt,
+        cancelledAt: isCanceled ? o.cancelledAt : undefined,
+        cancellationRequest:
+          !isCanceled && o.cancellationRequest?.status === 'APPROVED'
+            ? undefined
+            : o.cancellationRequest,
+        cancellationReason: isCanceled ? o.cancellationReason : undefined,
         statusHistory: [
           ...(o.statusHistory || []),
           {

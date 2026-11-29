@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useCart } from '@/context/CartContext';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
 import { useModal } from './CustomModal';
 import { fallbackStore, saveCustomerSavedAddressToFirestore } from '@/lib/firebase';
 import { Order, OrderItem, LocationData } from '@/types';
@@ -12,6 +12,7 @@ import { hapticFeedback } from '@/lib/native';
 import { AddCustomItemModal } from './AddCustomItemModal';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { isShopOpenNow } from './StoreGrid';
+import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
 import {
   saveAltPhone,
   saveDefaultDeliveryLocation,
@@ -101,6 +102,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
   const [formError, setFormError] = useState('');
   const [useFreeDelivery, setUseFreeDelivery] = useState(false);
   const [showInsufficientCoinsModal, setShowInsufficientCoinsModal] = useState(false);
+  const [showReferralModal, setShowReferralModal] = useState(false);
 
   // Check if store or items' stores are closed
   const closedStoreNames = useMemo(() => {
@@ -418,6 +420,16 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
       return;
     }
 
+    const trimmedPhone = customerPhone.trim();
+    if (!trimmedPhone) {
+      setFormError('অনুগ্রহ করে যোগাযোগের নম্বর / WhatsApp নম্বর দিন।');
+      return;
+    }
+    if (!/^01[3-9]\d{8}$/.test(trimmedPhone)) {
+      setFormError('সঠিক ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।');
+      return;
+    }
+
     // Ensure location permission before proceeding
     const locResult = await ensureOrderCoordinates(user, deliveryLat, deliveryLng, deliveryAddress.trim());
     if (!locResult.allowed) {
@@ -560,7 +572,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                   {cartItems.map((item) => (
                     <div
                       key={item.id}
-                      className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-100"
+                      className={`flex items-center justify-between gap-3 p-3 rounded-2xl border ${item.outOfStock ? 'bg-rose-50 border-rose-200' : 'bg-gray-50 border-gray-100'}`}
                     >
                       {/* Item image or icon on left */}
                       <div className="w-12 h-12 rounded-xl bg-white border border-gray-200/80 shrink-0 overflow-hidden flex items-center justify-center shadow-2xs">
@@ -590,6 +602,11 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                           {item.isCustom && (
                             <span className="bg-amber-100 text-amber-800 text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0">
                               কাস্টম
+                            </span>
+                          )}
+                          {item.outOfStock && (
+                            <span className="bg-rose-100 text-rose-700 text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 animate-pulse">
+                              স্টক নেই
                             </span>
                           )}
                         </div>
@@ -734,14 +751,20 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                 {/* Contact phone */}
                 <div>
                   <label className="text-[11px] font-bold text-gray-700 block mb-1">
-                    Whatsapp Number
+                    যোগাযোগের নম্বর / WhatsApp <span className="text-red-500">*</span>
                   </label>
                   <div className="relative">
                     <Phone className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerPhone(e.target.value.replace(/\D/g, ''));
+                        if (formError) setFormError('');
+                      }}
                       placeholder="01XXXXXXXXX"
                       className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-800 outline-none focus:border-emerald-600 placeholder:text-[11px]"
                     />
@@ -882,6 +905,16 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
 
           {/* Drawer Footer Actions */}
           <div className="p-4 border-t border-gray-100 bg-white space-y-2">
+            {/* Out-of-stock warning shown when admin marks a carted product unavailable */}
+            {cartItems.some((i) => i.outOfStock) && (
+              <div className="flex items-start gap-2 p-3 rounded-2xl bg-rose-50 border border-rose-200 animate-in fade-in duration-200">
+                <span className="text-rose-500 shrink-0 mt-0.5">⚠️</span>
+                <p className="text-xs font-bold text-rose-700 leading-relaxed">
+                  কার্টে কিছু পণ্য এখন স্টকে নেই — তবুও অর্ডার দিতে পারবেন,
+                  হেলপার স্টক যাচাই করবে।
+                </p>
+              </div>
+            )}
             {cartItems.length > 0 ? (
               <button
                 type="button"
@@ -971,6 +1004,18 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                 <span>আপনার আছে: <strong className="text-emerald-700">{user?.coins || 0} Coins</strong></span>
               </div>
             </div>
+            <ReferToEarnBanner
+              compact
+              rewardCoins={fallbackStore.pricingSettings?.referralRewardCoins ?? 20}
+              onClick={() => {
+                setShowInsufficientCoinsModal(false);
+                if (!isUserAuthenticated(user)) {
+                  openAuthModal();
+                  return;
+                }
+                setShowReferralModal(true);
+              }}
+            />
             <button
               type="button"
               onClick={() => setShowInsufficientCoinsModal(false)}
@@ -980,6 +1025,13 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {showReferralModal && (
+        <ReferralModal
+          isOpen={showReferralModal}
+          onClose={() => setShowReferralModal(false)}
+        />
       )}
     </>
   );

@@ -70,7 +70,7 @@ export const ProductVariantSelectorModal: React.FC<ProductVariantSelectorModalPr
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
-  if (!isOpen || !product || !product.priceOptions || product.priceOptions.length === 0) {
+  if (!isOpen || !product || !product.priceOptions || product.priceOptions.length === 0 || product.inStock === false) {
     return null;
   }
 

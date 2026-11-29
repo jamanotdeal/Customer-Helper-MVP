@@ -36,7 +36,7 @@ export const MissingItemFloatingButton: React.FC<MissingItemFloatingButtonProps>
       id="missing-item-floating-button"
       className={`fixed ${
         user ? 'bottom-20' : 'bottom-5 sm:bottom-6'
-      } left-1/2 -translate-x-1/2 z-30 max-w-[95vw] pointer-events-auto transition-all`}
+      } left-1/2 -translate-x-1/2 z-30 max-w-[95vw] pointer-events-auto transition-all animate-in fade-in slide-in-from-bottom-2`}
     >
       <button
         type="button"
@@ -48,9 +48,9 @@ export const MissingItemFloatingButton: React.FC<MissingItemFloatingButtonProps>
             onOpenCustomRequest();
           }
         }}
-        className="flex items-center gap-2.5 px-5 py-3 rounded-full bg-gray-950/95 hover:bg-black text-white shadow-2xl shadow-black/35 backdrop-blur-md border border-white/25 active:scale-95 transition-all cursor-pointer whitespace-nowrap animate-in fade-in slide-in-from-bottom-2 select-none"
+        className="flex items-center gap-2.5 px-5 py-3 rounded-full bg-yellow-400 hover:bg-yellow-300 text-gray-950 shadow-2xl shadow-black/25 backdrop-blur-md border border-yellow-500/80 active:scale-95 transition-all cursor-pointer whitespace-nowrap animate-attention-blink select-none"
       >
-        <Sparkles className="w-4 h-4 text-amber-400 animate-pulse shrink-0" />
+        <Sparkles className="w-4 h-4 text-gray-950 animate-pulse shrink-0" />
         <span className="text-xs sm:text-sm font-extrabold tracking-wide">
           কিছু মিসিং বা অন্যকিছু করাতে চাইলে ক্লিক করুন
         </span>

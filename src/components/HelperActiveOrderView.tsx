@@ -112,6 +112,13 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   const [weightInput, setWeightInput] = useState(
     String(Math.max(1, order.weightKg || 1))
   );
+  const [distanceInput, setDistanceInput] = useState(
+    order.approximateDistanceKm && order.approximateDistanceKm > 0
+      ? String(Number(order.approximateDistanceKm.toFixed(1)))
+      : '1'
+  );
+  const [isDistanceSaving, setIsDistanceSaving] = useState(false);
+  const distanceSaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('order-details-visibility', { detail: { delta: 1 } }));
@@ -1398,38 +1405,21 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       return;
     }
 
-    // Build item list: items connected to this specific store (by storeId) + custom/no-store items
+    // Build item list: items connected to this specific store (by storeId) only
     const allOrderItems = order.items || [];
     const storeMatchItems = allOrderItems.filter(
       (it) => it.storeId === shop.id && !it.isCustom
     );
-    const customOrUnattachedItems = allOrderItems.filter(
-      (it) => it.isCustom || !it.storeId
-    );
+    // Custom / unattached items are intentionally excluded from the store-specific cost popup
 
     let initialItems: SelectedItemEntry[] = [];
 
-    if (storeMatchItems.length > 0 || customOrUnattachedItems.length > 0) {
+    if (storeMatchItems.length > 0) {
       storeMatchItems.forEach((it) => {
         const alreadyConnected = getItemConnectedOrder(it.name, it.id) !== null;
         if (!alreadyConnected) {
           initialItems.push({
             id: it.id,
-            originalId: it.id,
-            name: it.name,
-            qty: it.qty,
-            unit: it.unit,
-            price: it.price ? String(it.price) : '',
-            isChecked: true,
-            isNote: false,
-          });
-        }
-      });
-      customOrUnattachedItems.forEach((it) => {
-        const alreadyConnected = getItemConnectedOrder(it.name, it.id) !== null;
-        if (!alreadyConnected) {
-          initialItems.push({
-            id: `custom-unattached-${it.id}`,
             originalId: it.id,
             name: it.name,
             qty: it.qty,
@@ -1816,10 +1806,40 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         newValue: locWithId.address,
       });
 
+      const nextPickup = type === 'pickup' ? locWithId : o.pickupLocation;
+      const nextDelivery = type === 'delivery' ? locWithId : o.deliveryLocation;
+      let nextMapDist = 0;
+      if (nextPickup?.lat && nextPickup?.lng && nextDelivery?.lat && nextDelivery?.lng) {
+        nextMapDist = parseFloat(calculateDistanceKm(nextPickup.lat, nextPickup.lng, nextDelivery.lat, nextDelivery.lng).toFixed(2));
+      }
+      orderStoresList.forEach((s) => {
+        if (s.lat !== undefined && s.lng !== undefined && nextDelivery?.lat && nextDelivery?.lng) {
+          const d = parseFloat(calculateDistanceKm(s.lat, s.lng, nextDelivery.lat, nextDelivery.lng).toFixed(2));
+          if (d > nextMapDist) nextMapDist = d;
+        }
+      });
+
+      let feeUpdate: { deliveryFee?: number; originalDeliveryFee?: number } = {};
+      if (nextMapDist > 0 && o.productCost !== undefined) {
+        const recalculated = calculateEstimatedFee({
+          distanceKm: Math.max(1, Math.ceil(nextMapDist)),
+          weightKg: Math.max(1, Math.ceil(o.weightKg || 1)),
+          isReturnRequested: !!o.needReturnItems || !!o.needDeliveryBack,
+          productPrice: o.productCost,
+          customStoreItemCount: effectiveCustomStoreCountForOrder,
+        }, fallbackStore.pricingSettings);
+        feeUpdate = {
+          deliveryFee: o.isFreeDelivery ? 0 : recalculated.totalFee,
+          originalDeliveryFee: o.isFreeDelivery ? 0 : recalculated.totalFee,
+        };
+      }
+
       const updatedOrder = {
         ...o,
-        pickupLocation: type === 'pickup' ? locWithId : o.pickupLocation,
-        deliveryLocation: type === 'delivery' ? locWithId : o.deliveryLocation,
+        pickupLocation: nextPickup,
+        deliveryLocation: nextDelivery,
+        approximateDistanceKm: undefined,
+        ...feeUpdate,
         lastEditedBy: 'helper' as const,
         lastEditedAt: new Date().toISOString(),
         updatedByCustomer: false,
@@ -2094,8 +2114,18 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     return { maxDist, furthestStoreId, furthestLabel };
   }, [basePickupDistance, orderStoresList, order.pickupLocation?.address]);
 
-  // For distance calculation, count the most far / longest pickup address
-  const distanceKm = furthestPickupInfo.maxDist;
+  // For distance calculation, count the most far / longest pickup address, unless helper set an approximate distance
+  const mapDistanceKm = furthestPickupInfo.maxDist;
+  const distanceKm = (order.approximateDistanceKm && order.approximateDistanceKm > 0)
+    ? order.approximateDistanceKm
+    : mapDistanceKm;
+
+  useEffect(() => {
+    const effectiveDist = (order.approximateDistanceKm && order.approximateDistanceKm > 0)
+      ? order.approximateDistanceKm
+      : mapDistanceKm;
+    setDistanceInput(effectiveDist > 0 ? String(Number(effectiveDist.toFixed(1))) : '1');
+  }, [order.id, order.approximateDistanceKm, mapDistanceKm]);
 
   const handleOpenStoreDirection = (st: { lat?: number; lng?: number; address?: string; name: string }) => {
     let destStr = '';
@@ -2565,22 +2595,20 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     setShowCostModal(false);
   };
 
-  const updateEstdPricing = (newCost: number, newWeight: number) => {
+  const updateEstdPricing = (newCost: number, newWeight: number, newApproxDistance?: number) => {
     const safeWeight = Math.max(1, newWeight || 1);
     const settings = fallbackStore.pricingSettings;
-
-    const estdBase = calculateEstimatedFee({
-      distanceKm: Math.max(1, Math.ceil(distanceKm)),
-      weightKg: 1,
-      isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
-      productPrice: newCost,
-    }, settings);
-
-    const perKgRate = settings.feeCalculatorPerKgRate ?? 5;
-    const weightFee = Math.ceil(safeWeight) * perKgRate;
+    if (newApproxDistance !== undefined) {
+      setIsDistanceSaving(true);
+      if (distanceSaveTimerRef.current) clearTimeout(distanceSaveTimerRef.current);
+      distanceSaveTimerRef.current = setTimeout(() => setIsDistanceSaving(false), 800);
+    }
+    const effectiveDist = newApproxDistance !== undefined
+      ? Math.max(1, newApproxDistance || 1)
+      : Math.max(1, distanceKm);
 
     const estd = calculateEstimatedFee({
-      distanceKm: Math.max(1, Math.ceil(distanceKm)),
+      distanceKm: Math.max(1, Math.ceil(effectiveDist)),
       weightKg: Math.max(1, Math.ceil(safeWeight)),
       isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
       productPrice: newCost,
@@ -2592,6 +2620,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       ...o,
       productCost: newCost,
       weightKg: safeWeight,
+      ...(newApproxDistance !== undefined ? { approximateDistanceKm: Math.max(1, newApproxDistance || 1) } : {}),
       deliveryFee: o.isFreeDelivery ? 0 : finalFee,
       originalDeliveryFee: o.isFreeDelivery ? 0 : finalFee,
       lastEditedBy: 'helper',
@@ -3248,7 +3277,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   </h4>
                   {distanceKm > 0 && (
                     <span className="text-[11px] font-black text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-lg border border-emerald-200">
-                      📍 {distanceKm.toFixed(2)} km {furthestPickupInfo.furthestStoreId ? '(Longest)' : ''}
+                      📍 {distanceKm.toFixed(2)} km {order.approximateDistanceKm && order.approximateDistanceKm > 0 ? '(Approx)' : (furthestPickupInfo.furthestStoreId ? '(Longest)' : '')}
                     </span>
                   )}
                 </div>
@@ -3944,7 +3973,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                                       ) : (
                                         <>
                                           {isStoreNonAccepting ? <DollarSign className="w-3 h-3" /> : <ShoppingCart className="w-3 h-3" />}
-                                          <span>{isStoreNonAccepting ? 'Add Cost (খরচ যুক্ত করুন)' : 'Order Now'}</span>
+                                          <span>{isStoreNonAccepting ? 'Add cost' : 'Order Now'}</span>
                                         </>
                                       )}
                                     </button>
@@ -4570,7 +4599,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   </h4>
                   {distanceKm > 0 && (
                     <span className="text-[10px] font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-lg border border-emerald-200">
-                      📍 {distanceKm.toFixed(2)} km {furthestPickupInfo.furthestStoreId ? '(Longest)' : ''}
+                      📍 {distanceKm.toFixed(2)} km {order.approximateDistanceKm && order.approximateDistanceKm > 0 ? '(Approx)' : (furthestPickupInfo.furthestStoreId ? '(Longest)' : '')}
                     </span>
                   )}
                 </div>
@@ -4813,30 +4842,81 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between">
-                    {distanceKm > 0 ? (
-                      <>
-                        <span className="text-gray-500 font-bold">Distance ({Math.max(1, distanceKm).toFixed(1)} km)</span>
-                        <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">৳{estdPricing.distanceFee}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-amber-700 font-bold flex items-center gap-1">
-                          <span>Distance (1.0 km min • Pickup not set)</span>
-                        </span>
-                        {!isDone ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-gray-500 font-bold">Approximate Distance (km)</span>
+                      {!isDone && mapDistanceKm === 0 && !(order.approximateDistanceKm && order.approximateDistanceKm > 0) && (
+                        <span className="text-[10px] text-amber-600 font-semibold">Map not matched</span>
+                      )}
+                      {order.approximateDistanceKm && order.approximateDistanceKm > 0 && (
+                        <span className="text-[10px] text-indigo-600 font-semibold">Manual approx</span>
+                      )}
+                    </div>
+                    <div className="flex items-center space-x-1.5 shrink-0">
+                      {!isDone ? (
+                        <>
                           <button
                             type="button"
-                            onClick={() => setActiveMapPicker('pickup')}
-                            className="text-[11px] text-amber-700 underline font-extrabold hover:text-amber-800 cursor-pointer"
+                            onClick={() => {
+                              const target: 'pickup' | 'delivery' =
+                                (!order.deliveryLocation?.lat || !order.deliveryLocation?.lng) &&
+                                ((order.pickupLocation?.lat && order.pickupLocation?.lng) || orderStoresList.some((s) => s.lat && s.lng))
+                                  ? 'delivery'
+                                  : 'pickup';
+                              setActiveMapPicker(target);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-[10px] font-extrabold text-emerald-700 transition-colors cursor-pointer"
+                            title="Select address from map for accurate distance"
                           >
-                            + Set Location
+                            <MapPin className="w-3 h-3" />
+                            <span>Map</span>
                           </button>
-                        ) : (
+                          <input
+                            type="number"
+                            min="1"
+                            step="0.5"
+                            value={distanceInput}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              if (raw === '') {
+                                setDistanceInput('');
+                                return;
+                              }
+                              const parsed = parseFloat(raw);
+                              const currentWeight = Math.max(1, parseFloat(weightInput) || 1);
+                              if (isNaN(parsed) || parsed < 1) {
+                                setDistanceInput('1');
+                                updateEstdPricing(activeProductCost, currentWeight, 1);
+                              } else {
+                                setDistanceInput(raw);
+                                updateEstdPricing(activeProductCost, currentWeight, parsed);
+                              }
+                            }}
+                            onBlur={() => {
+                              const parsed = parseFloat(distanceInput);
+                              const safeVal = isNaN(parsed) || parsed < 1 ? 1 : parsed;
+                              const currentWeight = Math.max(1, parseFloat(weightInput) || 1);
+                              setDistanceInput(String(safeVal));
+                              updateEstdPricing(activeProductCost, currentWeight, safeVal);
+                            }}
+                            className="w-16 p-1 border border-gray-300 rounded text-center font-bold text-xs outline-none focus:border-emerald-500 bg-white"
+                          />
+                          {isDistanceSaving ? (
+                            <span className="flex items-center gap-1 text-xs font-bold text-gray-400">
+                              <span className="w-3.5 h-3.5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin inline-block" />
+                              <span className="text-emerald-600">...</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">৳{estdPricing.distanceFee}</span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-xs sm:text-sm font-bold text-gray-900">{Math.max(1, distanceKm).toFixed(1)} km</span>
                           <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">৳{estdPricing.distanceFee}</span>
-                        )}
-                      </>
-                    )}
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center justify-between">
@@ -6719,7 +6799,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   >
                     {isSubmittingOrder
                       ? 'সংরক্ষণ হচ্ছে...'
-                      : (placeOrderShop.canReceiveOrders === false ? 'Add Cost (খরচ যুক্ত করুন)' : 'Send Request')}
+                      : (placeOrderShop.canReceiveOrders === false ? 'Add cost' : 'Send Request')}
                   </button>
                 </div>
               </form>

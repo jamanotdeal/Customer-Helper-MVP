@@ -1087,6 +1087,11 @@ class FallbackStore {
   // (e.g. in-app browser visitors) always see the latest admin settings.
   private _unsubPricingListener: (() => void) | null = null;
 
+  // Always-on store_products listener for unauthenticated/guest visitors.
+  // Torn down once initListenersForRole() starts (which attaches its own
+  // customer/admin listener that covers the same collection).
+  private _unsubGuestProductsListener: (() => void) | null = null;
+
   constructor() {
     this.loadFromLocalStorage();
     this._loadShopOrderOutbox();
@@ -1103,6 +1108,10 @@ class FallbackStore {
     // doubled the cost on every launch.
     if (typeof window !== 'undefined' && !this._hasSignedInUser()) {
       this.loadShops();
+      // Start a realtime product listener for unauthenticated guests so that
+      // any admin create/edit/delete is reflected immediately in the store
+      // catalogue before the user logs in.
+      this._startGuestProductsListener();
     }
     if (typeof window !== 'undefined') {
       this.loadModalsCached();
@@ -1144,6 +1153,52 @@ class FallbackStore {
       this._unsubPricingListener = unsub;
     } catch (err) {
       console.warn('[Firestore] Could not start global pricing listener:', err);
+    }
+  }
+
+  /**
+   * Starts an always-on realtime listener on the store_products collection for
+   * unauthenticated/guest visitors. This ensures that any admin create, edit or
+   * delete operation is reflected instantly on the customer-facing store pages
+   * even before the user logs in.
+   *
+   * The listener is torn down in initListenersForRole() because customer and
+   * admin roles attach their own full-collection listener that supersedes it.
+   */
+  private _startGuestProductsListener() {
+    if (typeof window === 'undefined') return;
+    if (this._unsubGuestProductsListener) return; // already running
+    try {
+      const unsub = onSnapshot(
+        collection(db, 'store_products'),
+        (snapshot) => {
+          // Skip if a role-scoped listener has already taken over
+          if (this._listenersRole) return;
+          snapshot.docChanges().forEach((change) => {
+            if (change.type === 'removed') {
+              this.storeProducts.delete(change.doc.id);
+            } else {
+              const p = change.doc.data() as StoreProduct;
+              const id = p.id || change.doc.id;
+              this.storeProducts.set(id, { ...p, id });
+            }
+          });
+          this._storeProductsCachedAt = Date.now();
+          this.notify();
+        },
+        (err) => console.warn('[Firestore] store_products (guest) sync note:', err)
+      );
+      this._unsubGuestProductsListener = unsub;
+    } catch (err) {
+      console.warn('[Firestore] Could not start guest products listener:', err);
+    }
+  }
+
+  /** Tears down the guest products listener once a role-scoped one takes over. */
+  private _stopGuestProductsListener() {
+    if (this._unsubGuestProductsListener) {
+      try { this._unsubGuestProductsListener(); } catch { /* ignore */ }
+      this._unsubGuestProductsListener = null;
     }
   }
 
@@ -2544,6 +2599,10 @@ class FallbackStore {
 
     const roleKey = `${role}:${userId}`;
     if (this._listenersRole === roleKey) return; // Already listening — no-op
+
+    // Tear down the guest products listener — the role-scoped listener below
+    // (customer / admin) will attach its own full-collection onSnapshot.
+    this._stopGuestProductsListener();
 
     // Tear down previous set before starting new one
     this.teardownListeners();
@@ -10641,9 +10700,21 @@ class FallbackStore {
       }
     }
 
+    // Self-healing 3: If an order's status is not CANCELED (e.g. Admin restored a cancelled
+    // order back to ACCEPTED/active), a leftover APPROVED cancellationRequest or cancelledAt
+    // must not keep hiding the order from the helper's running list or customer views.
+    const isCanceledStatus = effectiveStatus === 'CANCELED' || (effectiveStatus as string) === 'CANCELLED';
+    const cancellationRequest =
+      !isCanceledStatus && order.cancellationRequest?.status === 'APPROVED'
+        ? undefined
+        : order.cancellationRequest;
+    const cancelledAt = !isCanceledStatus ? undefined : order.cancelledAt;
+
     return {
       ...order,
       status: effectiveStatus,
+      cancellationRequest,
+      cancelledAt,
       isScheduled: (effectiveStatus === 'DELIVERED' || effectiveStatus === 'CANCELED') ? false : order.isScheduled,
       deliveryLocation: order.deliveryLocation ? this.resolveLocation(order.deliveryLocation)! : order.deliveryLocation,
       pickupLocation: order.pickupLocation ? this.resolveLocation(order.pickupLocation) : order.pickupLocation,

@@ -16,6 +16,7 @@ import { AsyncButton } from './ui/AsyncButton';
 import { requestNativePushPermission } from '@/lib/native';
 import { BlockedUserModal } from './BlockedUserModal';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
+import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
 
 interface RequestComposerProps {
   onOrderCreated: (order: Order) => void;
@@ -113,6 +114,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
   // Free delivery / Discount via Coins state
   const [useFreeDelivery, setUseFreeDelivery] = useState(false);
   const [showInsufficientCoinsModal, setShowInsufficientCoinsModal] = useState(false);
+  const [showReferralModal, setShowReferralModal] = useState(false);
   // Service selection state
   const [service, setService] = useState('');
   const [services, setServices] = useState<string[]>(
@@ -987,9 +989,12 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                     <input
                       type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      required
                       value={altPhone}
                       onChange={(e) => {
-                        setAltPhone(e.target.value);
+                        setAltPhone(e.target.value.replace(/\D/g, ''));
                         if (errors.altPhone) setErrors((prev) => ({ ...prev, altPhone: undefined }));
                       }}
                       placeholder="হোয়াটসঅ্যাপ নম্বর *"
@@ -1220,10 +1225,25 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
               </div>
             </div>
 
+            <div className="mt-3">
+              <ReferToEarnBanner
+                compact
+                rewardCoins={fallbackStore.pricingSettings.referralRewardCoins ?? 20}
+                onClick={() => {
+                  setShowInsufficientCoinsModal(false);
+                  if (!isUserAuthenticated(user)) {
+                    openAuthModal();
+                    return;
+                  }
+                  setShowReferralModal(true);
+                }}
+              />
+            </div>
+
             <button
               type="button"
               onClick={() => setShowInsufficientCoinsModal(false)}
-              className="mt-4 w-full py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-xs shadow-xs transition-all cursor-pointer"
+              className="mt-3 w-full py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-xs shadow-xs transition-all cursor-pointer"
             >
               ঠিক আছে
             </button>
@@ -1304,6 +1324,14 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
         <BlockedUserModal
           onClose={() => setShowBlockedModal(false)}
           targetRole="customer"
+        />
+      )}
+
+      {/* Referral Modal */}
+      {showReferralModal && (
+        <ReferralModal
+          isOpen={showReferralModal}
+          onClose={() => setShowReferralModal(false)}
         />
       )}
 

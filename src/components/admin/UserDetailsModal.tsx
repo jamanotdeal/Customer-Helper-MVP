@@ -5,13 +5,6 @@ import { UserProfile, Order, UserRole, Referral } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { calculateHelperCommission } from '@/lib/pricing';
 import { useModal } from '../CustomModal';
-import { AdminDatePreset, rangeForPreset, rangeBoundsIso, isInRange } from '@/lib/adminDateRange';
-
-type PresetType = AdminDatePreset;
-const presetLabels: Record<string, string> = {
-  TODAY: 'Today', YESTERDAY: 'Yesterday', THIS_WEEK: 'This Week',
-  THIS_MONTH: 'This Month', ALL_TIME: 'All Time', LAST_7: 'Last 7 Days', LAST_30: 'Last 30 Days',
-};
 import {
   X,
   User,
@@ -48,6 +41,18 @@ import { DraggableTabsContainer } from './DraggableTabsContainer';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
 
+type PresetType = 'ALL_TIME' | 'TODAY' | 'YESTERDAY' | 'LAST_7' | 'LAST_30' | 'THIS_MONTH' | 'CUSTOM';
+
+const presetLabels: Record<PresetType, string> = {
+  ALL_TIME: 'All Time',
+  TODAY: 'Today',
+  YESTERDAY: 'Yesterday',
+  LAST_7: 'Last 7 Days',
+  LAST_30: 'Last 30 Days',
+  THIS_MONTH: 'This Month',
+  CUSTOM: 'Custom',
+};
+
 interface UserDetailsModalProps {
   userId: string;
   onClose: () => void;
@@ -65,9 +70,25 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
   // This user's wallet transactions are read when the screen opens (the admin
   // panel no longer loads an arbitrary 500 of everyone's at startup).
   const [, setTxVersion] = useState(0);
+  const [loadingUser, setLoadingUser] = useState(!fallbackStore.users.get(userId));
+
   useEffect(() => {
     let cancelled = false;
+    if (!fallbackStore.users.get(userId)) {
+      setLoadingUser(true);
+      fallbackStore.fetchUserFromFirestore(userId).then(() => {
+        if (!cancelled) {
+          setLoadingUser(false);
+          setTxVersion((v) => v + 1);
+        }
+      }).catch(() => {
+        if (!cancelled) setLoadingUser(false);
+      });
+    }
     fallbackStore.loadWalletTransactionsFor(userId).then(() => {
+      if (!cancelled) setTxVersion((v) => v + 1);
+    });
+    fallbackStore.fetchOrdersForUser(userId, 'both').then(() => {
       if (!cancelled) setTxVersion((v) => v + 1);
     });
     return () => {
@@ -214,7 +235,6 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
   // Fetch real-time user data
   const user = fallbackStore.users.get(userId);
-  const loadingUser = !user;
 
   // Edit info states
   const [isEditingInfo, setIsEditingInfo] = useState(false);
@@ -293,8 +313,8 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
     const roleLabel =
       newRole === 'customer' ? 'Customer'
-      : newRole === 'store' ? 'Store'
-      : 'Helper';
+        : newRole === 'store' ? 'Store'
+          : 'Helper';
 
     const confirmed = await showConfirm(
       'Account Type পরিবর্তন',
@@ -755,11 +775,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                   key={preset}
                   type="button"
                   onClick={() => handlePresetSelect(preset)}
-                  className={`px-3 py-1 rounded-xl font-extrabold text-xs transition-all cursor-pointer ${
-                    activePreset === preset
-                      ? 'bg-purple-900 text-white shadow-xs'
-                      : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-                  }`}
+                  className={`px-3 py-1 rounded-xl font-extrabold text-xs transition-all cursor-pointer ${activePreset === preset
+                    ? 'bg-purple-900 text-white shadow-xs'
+                    : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+                    }`}
                 >
                   {presetLabels[preset]}
                 </button>
@@ -857,7 +876,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
               </span>
               <span className="text-[10px] text-indigo-700 block font-semibold">৳{wallet.totalEarned} earned</span>
             </div>
-            <div 
+            <div
               onClick={() => {
                 setCoinsInput(String(user.coins ?? 0));
                 setIsEditingCoins(true);
@@ -888,22 +907,20 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
             <button
               onClick={() => setActiveTab('OVERVIEW')}
               data-active={activeTab === 'OVERVIEW'}
-              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'OVERVIEW'
-                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
+              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${activeTab === 'OVERVIEW'
+                ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                }`}
             >
               Overview & Live State
             </button>
             <button
               onClick={() => setActiveTab('CUSTOMER_ORDERS')}
               data-active={activeTab === 'CUSTOMER_ORDERS'}
-              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'CUSTOMER_ORDERS'
-                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
+              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${activeTab === 'CUSTOMER_ORDERS'
+                ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                }`}
             >
               Customer Orders History ({customerOrders.length})
             </button>
@@ -911,11 +928,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
               <button
                 onClick={() => setActiveTab('HELPER_DELIVERIES')}
                 data-active={activeTab === 'HELPER_DELIVERIES'}
-                className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${
-                  activeTab === 'HELPER_DELIVERIES'
-                    ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                    : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-                }`}
+                className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${activeTab === 'HELPER_DELIVERIES'
+                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                  }`}
               >
                 Helper Work History ({helperOrders.length})
               </button>
@@ -923,38 +939,34 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
             <button
               onClick={() => setActiveTab('WALLET')}
               data-active={activeTab === 'WALLET'}
-              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'WALLET'
-                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
+              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${activeTab === 'WALLET'
+                ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                }`}
             >
               Wallet Transactions ({walletTxs.length})
             </button>
             <button
               onClick={() => setActiveTab('REFERRALS')}
               data-active={activeTab === 'REFERRALS'}
-              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
-                activeTab === 'REFERRALS'
-                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
+              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 flex items-center gap-1.5 ${activeTab === 'REFERRALS'
+                ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                }`}
             >
               <span>Referrals</span>
-              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-                totalDeliveredReferrals > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'
-              }`}>
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${totalDeliveredReferrals > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-200 text-gray-600'
+                }`}>
                 {totalDeliveredReferrals}
               </span>
             </button>
             <button
               onClick={() => setActiveTab('MANAGEMENT')}
               data-active={activeTab === 'MANAGEMENT'}
-              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${
-                activeTab === 'MANAGEMENT'
-                  ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
-                  : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
-              }`}
+              className={`py-2.5 px-4 rounded-t-2xl border-t border-x transition-all whitespace-nowrap shrink-0 ${activeTab === 'MANAGEMENT'
+                ? 'bg-white border-gray-200 text-purple-950 shadow-sm font-bold'
+                : 'border-transparent text-gray-600 hover:text-gray-900 font-semibold'
+                }`}
             >
               Labeling, Block & Actions
             </button>
@@ -1042,11 +1054,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               const currentVal = parseInt(coinsInput, 10) || 0;
                               setCoinsInput(String(Math.max(0, currentVal + delta)));
                             }}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${
-                              delta > 0 
-                                ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900' 
-                                : 'bg-red-100 hover:bg-red-200 text-red-900'
-                            }`}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-extrabold transition-all cursor-pointer ${delta > 0
+                              ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                              : 'bg-red-100 hover:bg-red-200 text-red-900'
+                              }`}
                           >
                             {delta > 0 ? `+${delta}` : `${delta}`}
                           </button>
@@ -1119,10 +1130,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           {(user.totalEarnedCoins || user.coins || 0) >= 500
                             ? '💎 Platinum Member'
                             : (user.totalEarnedCoins || user.coins || 0) >= 200
-                            ? '🥇 Gold Member'
-                            : (user.totalEarnedCoins || user.coins || 0) >= 50
-                            ? '🥈 Silver Member'
-                            : '🥉 Standard Member'}
+                              ? '🥇 Gold Member'
+                              : (user.totalEarnedCoins || user.coins || 0) >= 50
+                                ? '🥈 Silver Member'
+                                : '🥉 Standard Member'}
                         </span>
                         <span className="text-[10px] text-indigo-700 block mt-0.5">Tier unlocks perks</span>
                       </div>
@@ -1196,7 +1207,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
                 {/* Profile Details Cards */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                   {/* Account Information */}
+                  {/* Account Information */}
                   <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2">
                     <div className="flex justify-between items-center">
                       <h4 className="font-extrabold text-xs text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
@@ -1515,13 +1526,12 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           <div className="flex items-center space-x-2">
                             <span className="font-black text-gray-900">#{ord.id}</span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                ord.status === 'DELIVERED'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : ord.status === 'CANCELED'
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${ord.status === 'DELIVERED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : ord.status === 'CANCELED'
                                   ? 'bg-red-100 text-red-800'
                                   : 'bg-amber-100 text-amber-800'
-                              }`}
+                                }`}
                             >
                               {ord.status}
                             </span>
@@ -1591,13 +1601,12 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           <div className="flex items-center space-x-2">
                             <span className="font-black text-gray-900">#{ord.id}</span>
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                ord.status === 'DELIVERED'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : ord.status === 'CANCELED'
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${ord.status === 'DELIVERED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : ord.status === 'CANCELED'
                                   ? 'bg-red-100 text-red-800'
                                   : 'bg-amber-100 text-amber-800'
-                              }`}
+                                }`}
                             >
                               {ord.status}
                             </span>
@@ -1649,7 +1658,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                       <p className="text-[11px] text-slate-300 font-medium">
                         যেহেতু হেলপার কাস্টমারের কাছ থেকে সরাসরি নগদ মূল্য (পণ্য ও ডেলিভারি ফি) সংগ্রহ করে, তাই হেলপারের কাছ থেকে প্লাটফর্ম কমিশন পাওনা থাকে।
                       </p>
-                      
+
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
                         <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
                           <span className="text-[10px] text-indigo-200 uppercase block font-bold">Total Earned (Rider)</span>
@@ -1731,13 +1740,12 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                             <p className="text-[11px] text-gray-400">{new Date(tx.createdAt).toLocaleString()}</p>
                           </div>
                           <span
-                            className={`font-black text-sm ${
-                              tx.amount > 0 
-                                ? tx.type === 'PAYBACK' 
-                                  ? 'text-indigo-600' 
-                                  : 'text-emerald-600' 
-                                : 'text-purple-900'
-                            }`}
+                            className={`font-black text-sm ${tx.amount > 0
+                              ? tx.type === 'PAYBACK'
+                                ? 'text-indigo-600'
+                                : 'text-emerald-600'
+                              : 'text-purple-900'
+                              }`}
                           >
                             {tx.amount > 0 ? `+৳${tx.amount}` : `-৳${Math.abs(tx.amount)}`}
                           </span>
@@ -2087,11 +2095,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               return (
                                 <label
                                   key={area.id}
-                                  className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                                    isChecked && !userServeAllAreas
-                                      ? 'bg-emerald-900/40 border-emerald-400/60 text-white'
-                                      : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                                  }`}
+                                  className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${isChecked && !userServeAllAreas
+                                    ? 'bg-emerald-900/40 border-emerald-400/60 text-white'
+                                    : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                                    }`}
                                 >
                                   <div className="flex items-center space-x-2 min-w-0">
                                     <input
@@ -2216,11 +2223,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                             const currentVal = parseInt(coinsInput, 10) || 0;
                             setCoinsInput(String(Math.max(0, currentVal + delta)));
                           }}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
-                            delta > 0
-                              ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
-                              : 'bg-red-100 hover:bg-red-200 text-red-900'
-                          }`}
+                          className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${delta > 0
+                            ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
+                            : 'bg-red-100 hover:bg-red-200 text-red-900'
+                            }`}
                         >
                           {delta > 0 ? `+${delta}` : `${delta}`}
                         </button>
@@ -2285,54 +2291,54 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                     <span>Block / Unblock User Controls</span>
                   </h4>
 
-                      {user.isBlocked ? (
-                        <div className="space-y-2">
-                          <div className="p-3 bg-red-50 rounded-xl border border-red-200">
-                            <p className="text-red-900 font-bold text-xs">
-                              🔒 অ্যাডমিন নোট: "{user.adminBlockNote || user.blockedReason || 'অ্যাডমিন স্ট্যাটাস'}"
-                            </p>
-                            <span className="text-[10px] text-red-600 font-medium block mt-0.5">
-                              (শুধুমাত্র অ্যাডমিন দেখতে পান)
-                            </span>
-                          </div>
-                          <button
-                            onClick={handleToggleBlock}
-                            className="py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all"
-                          >
-                            Unblock User Account
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="space-y-3">
-                          <p className="text-gray-600">
-                            ব্যবহারকারী ব্লক করা হলে সে নতুন রিকোয়েস্ট পাঠাতে বা অর্ডার গ্রহণ করতে পারবে না।
-                          </p>
+                  {user.isBlocked ? (
+                    <div className="space-y-2">
+                      <div className="p-3 bg-red-50 rounded-xl border border-red-200">
+                        <p className="text-red-900 font-bold text-xs">
+                          🔒 অ্যাডমিন নোট: "{user.adminBlockNote || user.blockedReason || 'অ্যাডমিন স্ট্যাটাস'}"
+                        </p>
+                        <span className="text-[10px] text-red-600 font-medium block mt-0.5">
+                          (শুধুমাত্র অ্যাডমিন দেখতে পান)
+                        </span>
+                      </div>
+                      <button
+                        onClick={handleToggleBlock}
+                        className="py-2.5 px-5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all"
+                      >
+                        Unblock User Account
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <p className="text-gray-600">
+                        ব্যবহারকারী ব্লক করা হলে সে নতুন রিকোয়েস্ট পাঠাতে বা অর্ডার গ্রহণ করতে পারবে না।
+                      </p>
 
-                          {!showBlockReasonForm ? (
-                            <button
-                              onClick={handleToggleBlock}
-                              className="py-2.5 px-5 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center space-x-1.5"
-                            >
-                              <Ban className="w-4 h-4" />
-                              <span>Block User Account</span>
-                            </button>
-                          ) : (
-                            <form onSubmit={handleConfirmBlockWithReason} className="p-4 bg-red-50 rounded-2xl border border-red-200 space-y-3">
-                              <label className="font-extrabold text-red-950 text-xs block">
-                                ব্লকের কারণ ও অ্যাডমিন নোট (Admin Internal Note - Required):
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="e.g. Fraudulent behavior, fake order, customer misconduct..."
-                                value={blockReasonInput}
-                                onChange={(e) => setBlockReasonInput(e.target.value)}
-                                className="w-full p-3 bg-white border border-red-200 rounded-xl text-xs font-medium focus:outline-none"
-                                required
-                              />
-                              <p className="text-[10px] text-red-700">
-                                🔒 এই নোটটি শুধুমাত্র অ্যাডমিন দেখতে পাবেন। ব্যবহারকারীর কাছে অ্যাডমিন সেটিংসের মেসেজ যাবে।
-                              </p>
-                              <div className="flex gap-2">
+                      {!showBlockReasonForm ? (
+                        <button
+                          onClick={handleToggleBlock}
+                          className="py-2.5 px-5 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center space-x-1.5"
+                        >
+                          <Ban className="w-4 h-4" />
+                          <span>Block User Account</span>
+                        </button>
+                      ) : (
+                        <form onSubmit={handleConfirmBlockWithReason} className="p-4 bg-red-50 rounded-2xl border border-red-200 space-y-3">
+                          <label className="font-extrabold text-red-950 text-xs block">
+                            ব্লকের কারণ ও অ্যাডমিন নোট (Admin Internal Note - Required):
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Fraudulent behavior, fake order, customer misconduct..."
+                            value={blockReasonInput}
+                            onChange={(e) => setBlockReasonInput(e.target.value)}
+                            className="w-full p-3 bg-white border border-red-200 rounded-xl text-xs font-medium focus:outline-none"
+                            required
+                          />
+                          <p className="text-[10px] text-red-700">
+                            🔒 এই নোটটি শুধুমাত্র অ্যাডমিন দেখতে পাবেন। ব্যবহারকারীর কাছে অ্যাডমিন সেটিংসের মেসেজ যাবে।
+                          </p>
+                          <div className="flex gap-2">
                             <button
                               type="submit"
                               className="py-2 px-4 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold"
@@ -2349,42 +2355,42 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           </div>
                         </form>
                       )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {/* Helper Eligibility Section */}
-            {user.isHelper && (
-              <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3">
-                <h4 className="font-extrabold text-xs text-gray-900 uppercase tracking-wider flex items-center space-x-1.5">
-                  <Bike className="w-4 h-4 text-indigo-700" />
-                  <span>Helper Eligibility Management</span>
-                </h4>
-                <p className="text-gray-600">
-                  এই ব্যবহারকারী বর্তমানে একজন হেলপার (Helper)। আপনি চাইলে তার হেলপার যোগ্যতা/এলিজিবিলিটি বাতিল করতে পারেন।
-                </p>
-                <button
-                  onClick={async () => {
-                    const confirmed = await showConfirm(
-                      'হেলপার যোগ্যতা বাতিল',
-                      `আপনি কি নিশ্চিত যে ${user.displayName}-এর হেলপার যোগ্যতা বাতিল করতে চান?`,
-                      'হ্যাঁ, বাতিল করুন',
-                      'ফিরে যান'
-                    );
-                    if (!confirmed) return;
-                    await fallbackStore.removeHelperEligibility(user.uid);
-                    showAlert('সফল', 'হেলপার যোগ্যতা বাতিল করা হয়েছে।', 'success');
-                    if (onUserUpdated) onUserUpdated();
-                  }}
-                  className="py-2.5 px-5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center space-x-1.5"
-                >
-                  <Ban className="w-4 h-4" />
-                  <span>Remove Helper Eligibility</span>
-                </button>
-              </div>
-            )}
+                {/* Helper Eligibility Section */}
+                {user.isHelper && (
+                  <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3">
+                    <h4 className="font-extrabold text-xs text-gray-900 uppercase tracking-wider flex items-center space-x-1.5">
+                      <Bike className="w-4 h-4 text-indigo-700" />
+                      <span>Helper Eligibility Management</span>
+                    </h4>
+                    <p className="text-gray-600">
+                      এই ব্যবহারকারী বর্তমানে একজন হেলপার (Helper)। আপনি চাইলে তার হেলপার যোগ্যতা/এলিজিবিলিটি বাতিল করতে পারেন।
+                    </p>
+                    <button
+                      onClick={async () => {
+                        const confirmed = await showConfirm(
+                          'হেলপার যোগ্যতা বাতিল',
+                          `আপনি কি নিশ্চিত যে ${user.displayName}-এর হেলপার যোগ্যতা বাতিল করতে চান?`,
+                          'হ্যাঁ, বাতিল করুন',
+                          'ফিরে যান'
+                        );
+                        if (!confirmed) return;
+                        await fallbackStore.removeHelperEligibility(user.uid);
+                        showAlert('সফল', 'হেলপার যোগ্যতা বাতিল করা হয়েছে।', 'success');
+                        if (onUserUpdated) onUserUpdated();
+                      }}
+                      className="py-2.5 px-5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center space-x-1.5"
+                    >
+                      <Ban className="w-4 h-4" />
+                      <span>Remove Helper Eligibility</span>
+                    </button>
+                  </div>
+                )}
 
-            {/* 3. Permanent Account Deletion Section */}
+                {/* 3. Permanent Account Deletion Section */}
                 <div className="p-4 rounded-2xl bg-red-50/50 border border-red-200 space-y-3">
                   <h4 className="font-extrabold text-xs text-red-950 uppercase tracking-wider flex items-center space-x-1.5">
                     <Trash2 className="w-4 h-4 text-red-600" />
@@ -2491,11 +2497,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                   return (
                     <label
                       key={area.id}
-                      className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                        isChecked && !convertServeAll
-                          ? 'bg-emerald-900/40 border-emerald-400/60 text-white'
-                          : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
-                      }`}
+                      className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${isChecked && !convertServeAll
+                        ? 'bg-emerald-900/40 border-emerald-400/60 text-white'
+                        : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10'
+                        }`}
                     >
                       <div className="flex items-center space-x-2 truncate">
                         <input

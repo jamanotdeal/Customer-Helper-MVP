@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { Shop, OrderItem } from '@/types';
+import { fallbackStore } from '@/lib/firebase';
 
 export const CART_STORAGE_KEY = 'jamanot_customer_cart_data';
 
@@ -56,6 +57,76 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
   }, []);
+
+  // ── Sync cart item prices/names/stock with live product data ──
+  // When admin edits, deletes or restocks a product, the customer's cart
+  // is updated instantly: price, name and photoUrl reflect the latest Firestore
+  // data; out-of-stock items are flagged so the checkout can warn the user.
+  useEffect(() => {
+    const syncCartWithProducts = () => {
+      setCartItems((prev) => {
+        if (prev.length === 0) return prev;
+        let changed = false;
+        const next = prev.map((item) => {
+          // Only reconcile items that came from the product catalogue (have a storeId)
+          if (!item.storeId || !item.id) return item;
+
+          // Find the matching live product — the item id may equal the product id
+          // or be a variant-suffixed form like `${productId}-opt-${variantId}`.
+          const baseProductId = item.id.includes('-opt-') ? item.id.split('-opt-')[0] : item.id;
+          const liveProduct =
+            fallbackStore.storeProducts.get(item.id) ||
+            fallbackStore.storeProducts.get(baseProductId);
+
+          if (!liveProduct) return item; // product deleted — keep as-is until checkout warns
+
+          const updatedItem: OrderItem = { ...item };
+          let itemChanged = false;
+
+          // Sync price from the matched variant option or the base price
+          if (item.id.includes('-opt-')) {
+            const variantId = item.id.split('-opt-')[1];
+            const opt = liveProduct.priceOptions?.find((o) => o.id === variantId);
+            if (opt && opt.price !== undefined && opt.price !== item.price) {
+              updatedItem.price = opt.price;
+              itemChanged = true;
+            }
+          } else if (liveProduct.price !== undefined && liveProduct.price !== item.price) {
+            updatedItem.price = liveProduct.price;
+            itemChanged = true;
+          }
+
+          // Sync name
+          if (liveProduct.name && liveProduct.name !== item.name) {
+            updatedItem.name = liveProduct.name;
+            itemChanged = true;
+          }
+
+          // Sync photo
+          if (liveProduct.photoUrl !== undefined && liveProduct.photoUrl !== item.photoUrl) {
+            updatedItem.photoUrl = liveProduct.photoUrl || undefined;
+            itemChanged = true;
+          }
+
+          // Flag out-of-stock items so checkout can warn the user
+          const isOutOfStock = liveProduct.inStock === false;
+          if (isOutOfStock !== item.outOfStock) {
+            updatedItem.outOfStock = isOutOfStock;
+            itemChanged = true;
+          }
+
+          if (itemChanged) changed = true;
+          return itemChanged ? updatedItem : item;
+        });
+        return changed ? next : prev;
+      });
+    };
+
+    // Sync immediately once and then on every fallbackStore notification
+    syncCartWithProducts();
+    const unsub = fallbackStore.subscribe(syncCartWithProducts);
+    return () => unsub();
+  }, []); // run once on mount; the subscription handles all future updates
 
   // ── Persist cart to localStorage on changes ──
   useEffect(() => {

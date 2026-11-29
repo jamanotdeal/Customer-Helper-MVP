@@ -22,6 +22,7 @@ import {
   getPreviousCustomerContact,
 } from '@/lib/storage';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
+import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
 
 interface CustomRequestModalProps {
   isOpen: boolean;
@@ -84,6 +85,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   const [error, setError] = useState('');
   const [useFreeDelivery, setUseFreeDelivery] = useState(false);
   const [showInsufficientCoinsModal, setShowInsufficientCoinsModal] = useState(false);
+  const [showReferralModal, setShowReferralModal] = useState(false);
 
   const [storeProducts, setStoreProducts] = useState<StoreProduct[]>([]);
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -305,6 +307,16 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 
     if (!deliveryAddress.trim()) {
       setError('ডেলিভারি ঠিকানা উল্লেখ করুন।');
+      return;
+    }
+
+    const trimmedPhone = altPhone.trim();
+    if (!trimmedPhone) {
+      setError('যোগাযোগের নম্বর / WhatsApp নম্বর দিন।');
+      return;
+    }
+    if (!/^01[3-9]\d{8}$/.test(trimmedPhone)) {
+      setError('সঠিক ১১ ডিজিটের মোবাইল নম্বর লিখুন (যেমন: 01712345678)।');
       return;
     }
 
@@ -737,14 +749,20 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
           {/* Contact WhatsApp */}
           <div>
             <label className="block text-[11px] font-bold text-gray-700 mb-1">
-              যোগাযোগের নম্বর / WhatsApp
+              যোগাযোগের নম্বর / WhatsApp <span className="text-red-500">*</span>
             </label>
             <div className="relative">
               <Phone className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="tel"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                required
                 value={altPhone}
-                onChange={(e) => setAltPhone(e.target.value)}
+                onChange={(e) => {
+                  setAltPhone(e.target.value.replace(/\D/g, ''));
+                  if (error) setError('');
+                }}
                 placeholder="01XXXXXXXXX"
                 className="w-full pl-9 pr-3.5 py-2.5 rounded-2xl border border-gray-200 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all text-xs"
               />
@@ -1042,6 +1060,18 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
                 <span>আপনার আছে: <strong className="text-emerald-700">{user?.coins || 0} Coins</strong></span>
               </div>
             </div>
+            <ReferToEarnBanner
+              compact
+              rewardCoins={fallbackStore.pricingSettings?.referralRewardCoins ?? 20}
+              onClick={() => {
+                setShowInsufficientCoinsModal(false);
+                if (!isUserAuthenticated(user)) {
+                  openAuthModal();
+                  return;
+                }
+                setShowReferralModal(true);
+              }}
+            />
             <button
               type="button"
               onClick={() => setShowInsufficientCoinsModal(false)}
@@ -1051,6 +1081,13 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {showReferralModal && (
+        <ReferralModal
+          isOpen={showReferralModal}
+          onClose={() => setShowReferralModal(false)}
+        />
       )}
     </div>,
     document.body

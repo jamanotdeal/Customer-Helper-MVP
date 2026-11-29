@@ -161,7 +161,7 @@ export const ReferralModal: React.FC<ReferralModalProps> = ({ isOpen, onClose })
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10020] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[1000010] bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
       onClick={onClose}
     >
       <div
@@ -430,5 +430,51 @@ export const ReferralModal: React.FC<ReferralModalProps> = ({ isOpen, onClose })
       </div>
     </div>,
     document.body
+  );
+};
+
+interface ReferToEarnBannerProps {
+  onClick: () => void;
+  rewardCoins?: number;
+  compact?: boolean;
+}
+
+export const ReferToEarnBanner: React.FC<ReferToEarnBannerProps> = ({
+  onClick,
+  rewardCoins,
+  compact = false,
+}) => {
+  const coins = rewardCoins ?? fallbackStore.pricingSettings?.referralRewardCoins ?? 20;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`w-full ${
+        compact ? 'p-2.5' : 'p-3'
+      } rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-400 hover:from-amber-500 hover:to-yellow-400 text-purple-950 font-black text-xs shadow-md flex items-center justify-between transition-all cursor-pointer active:scale-98 border border-amber-500/70 animate-attention-blink select-none`}
+    >
+      <div className="flex items-center space-x-2.5 text-left min-w-0">
+        <div
+          className={`${
+            compact ? 'w-7 h-7' : 'w-8 h-8'
+          } rounded-xl bg-purple-950/15 flex items-center justify-center shrink-0 animate-pulse`}
+        >
+          <Share2 className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-purple-950`} />
+        </div>
+        <div className="min-w-0">
+          <div className="leading-tight flex items-center gap-1.5 flex-wrap">
+            <span>Refer to Earn</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-950 text-yellow-300 font-black">
+              +{coins} Coins
+            </span>
+          </div>
+          <div className="text-[10px] font-semibold text-purple-950/85 truncate">
+            বন্ধু রেফার করুন ও তাদের প্রথম অর্ডারে কয়েন জিতুন
+          </div>
+        </div>
+      </div>
+      <ChevronRight className="w-4 h-4 text-purple-950 shrink-0" />
+    </button>
   );
 };

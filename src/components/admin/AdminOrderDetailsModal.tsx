@@ -911,25 +911,34 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
     );
     if (!confirmed) return;
 
-    fallbackStore.updateOrder(order.id, (o) => ({
-      ...o,
-      status: targetStatus,
-      updatedAt: new Date().toISOString(),
-      deliveredAt: targetStatus === 'DELIVERED' ? new Date().toISOString() : o.deliveredAt,
-      cancelledAt: targetStatus === 'CANCELED' ? new Date().toISOString() : o.cancelledAt,
-      lastEditedBy: 'admin' as const,
-      lastEditedAt: new Date().toISOString(),
-      statusHistory: [
-        ...(o.statusHistory || []),
-        {
-          id: `sh-${Date.now()}`,
-          status: targetStatus,
-          timestamp: new Date().toISOString(),
-          actor: 'Admin',
-          note: `Status forcefully set to ${targetStatus} by Admin`,
-        },
-      ],
-    }));
+    fallbackStore.updateOrder(order.id, (o) => {
+      const isCanceling = targetStatus === 'CANCELED';
+      return {
+        ...o,
+        status: targetStatus,
+        updatedAt: new Date().toISOString(),
+        acceptedAt: targetStatus === 'ACCEPTED' && !o.acceptedAt ? new Date().toISOString() : o.acceptedAt,
+        deliveredAt: targetStatus === 'DELIVERED' ? new Date().toISOString() : o.deliveredAt,
+        cancelledAt: isCanceling ? new Date().toISOString() : undefined,
+        cancellationRequest:
+          !isCanceling && o.cancellationRequest?.status === 'APPROVED'
+            ? undefined
+            : o.cancellationRequest,
+        cancellationReason: isCanceling ? o.cancellationReason : undefined,
+        lastEditedBy: 'admin' as const,
+        lastEditedAt: new Date().toISOString(),
+        statusHistory: [
+          ...(o.statusHistory || []),
+          {
+            id: `sh-${Date.now()}`,
+            status: targetStatus,
+            timestamp: new Date().toISOString(),
+            actor: 'Admin',
+            note: `Status forcefully set to ${targetStatus} by Admin`,
+          },
+        ],
+      };
+    });
     showAlert('আপডেট সম্পন্ন', `অর্ডারের স্ট্যাটাস '${targetStatus}' এ সেট করা হয়েছে।`, 'success');
   };
 
@@ -1739,6 +1748,9 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
               // Calculate breakdown using the fee calculator settings
               // Raw distance (for display)
               const rawDistanceKm = (() => {
+                if (order.approximateDistanceKm && order.approximateDistanceKm > 0) {
+                  return order.approximateDistanceKm;
+                }
                 const p = order.pickupLocation;
                 const d = order.deliveryLocation;
                 if (p?.lat && p?.lng && d?.lat && d?.lng) {

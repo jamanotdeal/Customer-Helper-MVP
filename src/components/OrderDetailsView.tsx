@@ -249,9 +249,12 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
     };
   }, [orderId, order?.helperId, order?.helperName]);
 
-  const rawDistanceKm = (order?.pickupLocation?.lat && order?.pickupLocation?.lng && order?.deliveryLocation?.lat && order?.deliveryLocation?.lng)
+  const mapDistanceKm = (order?.pickupLocation?.lat && order?.pickupLocation?.lng && order?.deliveryLocation?.lat && order?.deliveryLocation?.lng)
     ? parseFloat(calculateDistanceKm(order.pickupLocation.lat, order.pickupLocation.lng, order.deliveryLocation.lat, order.deliveryLocation.lng).toFixed(2))
     : 0;
+  const rawDistanceKm = (order?.approximateDistanceKm && order.approximateDistanceKm > 0)
+    ? order.approximateDistanceKm
+    : mapDistanceKm;
   const distanceKm = Math.max(1, rawDistanceKm);
 
   const validShopOrders = shopOrders.filter(so => (!orderId || so.parentOrderId === orderId) && so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');

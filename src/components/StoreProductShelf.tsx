@@ -214,21 +214,24 @@ export const StoreProductShelf: React.FC<StoreProductShelfProps> = ({
               : p.price;
             const isAdded = getItemCount(p) > 0;
             const hasVariants = Boolean(p.priceOptions && p.priceOptions.length > 0);
+            const isOutOfStock = !p.inStock;
 
             return (
               <div
                 key={p.id}
                 className={`bg-white rounded-2xl border p-3 flex flex-col justify-between transition-all shadow-xs relative ${
-                  isAdded
+                  isOutOfStock
+                    ? 'border-gray-200 opacity-70 cursor-not-allowed'
+                    : isAdded
                     ? 'border-emerald-500 ring-2 ring-emerald-500/20'
                     : 'border-gray-100 hover:border-emerald-200'
                 }`}
               >
                 {/* Top: Photo & Badges */}
                 <div
-                  className="relative w-full aspect-square rounded-xl bg-gray-50 overflow-hidden mb-2 flex items-center justify-center cursor-pointer"
+                  className={`relative w-full aspect-square rounded-xl bg-gray-50 overflow-hidden mb-2 flex items-center justify-center ${isOutOfStock ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                   onClick={() => {
-                    if (p.inStock) {
+                    if (!isOutOfStock) {
                       if (hasVariants) setVariantModalProduct(p);
                       else handleAddProduct(p);
                     }
@@ -309,7 +312,7 @@ export const StoreProductShelf: React.FC<StoreProductShelfProps> = ({
                 </div>
 
                 {/* Bottom Action Button */}
-                {!p.inStock ? (
+                {isOutOfStock ? (
                   <button
                     disabled
                     className="w-full py-1.5 rounded-xl bg-gray-100 text-gray-400 font-bold text-[10px] cursor-not-allowed"

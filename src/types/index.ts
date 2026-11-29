@@ -29,6 +29,8 @@ export interface OrderItem {
   unit?: string;
   discountRate?: number;
   selectedOptionName?: string;
+  /** Set by CartContext when the matching live product is out of stock */
+  outOfStock?: boolean;
 }
 
 
@@ -173,6 +175,7 @@ export interface Order {
   deliveryBackSetAt?: string;
   needReturnItems?: boolean;
   weightKg?: number;
+  approximateDistanceKm?: number;
   shopId?: string;
   selectedShopIds?: string[];
   mutuallyDiscussed?: boolean;
