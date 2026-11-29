@@ -9059,7 +9059,7 @@ class FallbackStore {
     this.scheduleLocalStoreSave();
     this.notify();
     try {
-      await setDoc(doc(db, 'shops', shopToSave.id), cleanForFirestore(shopToSave), { merge: true });
+      await setDoc(doc(db, 'shops', shopToSave.id), cleanForFirestore(shopToSave));
     } catch (e: any) {
       console.warn('[Firestore] saveShop note (saved locally):', e?.message || e);
     }

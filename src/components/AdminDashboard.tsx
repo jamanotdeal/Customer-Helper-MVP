@@ -1067,6 +1067,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
           return freshShops;
         });
+        setSelectedShopDetails((prev) => (prev ? fallbackStore.shops.get(prev.id) || prev : null));
       }
 
       if (changed('shopOrders', versionOf(fallbackStore.shopOrders))) {
@@ -12526,6 +12527,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }}
           onSaved={() => {
             setShops(Array.from(fallbackStore.shops.values()));
+            setUsers(Array.from(fallbackStore.users.values()));
+            setSelectedShopDetails((prev) => (prev ? fallbackStore.shops.get(prev.id) || prev : null));
           }}
         />
       )}

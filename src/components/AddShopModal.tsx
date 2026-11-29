@@ -100,6 +100,31 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
   // Eligible users: not admin, not helper
   // Multi-store support: a user can be assigned to multiple stores, so we no longer
   // exclude users who are already assigned to a different shop.
+  const [, setUsersTick] = useState(0);
+  useEffect(() => {
+    const unsub = fallbackStore.subscribe(() => setUsersTick((t) => t + 1));
+    return () => unsub();
+  }, []);
+
+  // Fetch any assigned users that are not in the initial 500-user admin slice
+  useEffect(() => {
+    let cancelled = false;
+    const missingUids = assignedUserIds.filter((uid) => uid && !fallbackStore.users.has(uid));
+    if (missingUids.length === 0) return;
+    Promise.all(missingUids.map((uid) => fallbackStore.getUserForUpdate(uid).catch(() => null))).then(() => {
+      if (!cancelled) setUsersTick((t) => t + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [assignedUserIds]);
+
+  // Load full user directory when searching so users outside the initial 500 slice appear
+  useEffect(() => {
+    if (!userSearchQuery.trim()) return;
+    fallbackStore.getAllUsers().catch(() => {});
+  }, [userSearchQuery]);
+
   const allUsersList = Array.from(fallbackStore.users.values());
   const eligibleUsers = allUsersList.filter((u) => {
     if (u.isAdmin || u.role === 'admin' || (u.email && u.email.endsWith('@admin.com'))) return false;
@@ -346,6 +371,7 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
       }
 
       const shopData: Shop = {
+        ...(shopToEdit || {}),
         id: shopToEdit?.id || `shop-${Date.now()}`,
         name: storeName.trim(),
         type: storeType.trim(),
@@ -573,17 +599,20 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
                 <div className="flex flex-col gap-1.5">
                   {assignedUserIds.map((uid, idx) => {
                     const assignedUser = allUsersList.find((u) => u.uid === uid);
-                    if (!assignedUser) return null;
-                    const initials = (assignedUser.displayName || 'U').split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2);
+                    const displayName = assignedUser?.displayName || `User (${uid.slice(0, 8)}...)`;
+                    const subLabel = assignedUser
+                      ? (assignedUser.email || assignedUser.alternativePhone || assignedUser.uid.slice(0, 10))
+                      : `UID: ${uid}`;
+                    const initials = (assignedUser?.displayName || 'U').split(' ').map((w: string) => w[0]).join('').toUpperCase().slice(0, 2);
                     return (
                       <div key={uid} className="flex items-center gap-2.5 p-2.5 bg-white rounded-xl border border-purple-200 shadow-xs">
                         <div className="w-9 h-9 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-black text-xs shrink-0">
                           {initials}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <p className="text-xs font-extrabold text-gray-900 truncate">{assignedUser.displayName}</p>
+                          <p className="text-xs font-extrabold text-gray-900 truncate">{displayName}</p>
                           <p className="text-[10px] text-gray-500 font-mono truncate">
-                            {assignedUser.email || assignedUser.alternativePhone || assignedUser.uid.slice(0, 10)}
+                            {subLabel}
                           </p>
                         </div>
                         {idx === 0 && (

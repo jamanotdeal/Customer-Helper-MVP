@@ -65,6 +65,17 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
       ? 'Rejected'
       : 'Approved'
   );
+
+  React.useEffect(() => {
+    setCurrentShop(shop);
+    setCurrentStatus(
+      shop.status === 'Pending' || shop.status === 'PENDING'
+        ? 'Pending'
+        : shop.status === 'Rejected' || shop.status === 'REJECTED'
+        ? 'Rejected'
+        : 'Approved'
+    );
+  }, [shop]);
   const [activeTab, setActiveTab] = React.useState<'details' | 'items'>('details');
   const [storeProductsCount, setStoreProductsCount] = React.useState<number>(() => {
     return fallbackStore.getProductsForShop(shop.id, shop.ownerUserId).length;
