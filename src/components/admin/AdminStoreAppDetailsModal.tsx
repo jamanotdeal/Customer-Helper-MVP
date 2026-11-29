@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { StoreApplication } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
-import { parseStoreTypes } from '@/lib/pricing';
+import { parseStoreTypes, resolveStoreTypeValue } from '@/lib/pricing';
 import { useModal } from '../CustomModal';
 import {
   X,
@@ -56,7 +56,7 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
 
   // Edit form fields
   const [storeName, setStoreName] = useState(application.storeName);
-  const [storeType, setStoreType] = useState(application.storeType);
+  const [storeType, setStoreType] = useState(() => resolveStoreTypeValue(application.storeType, storeTypes));
   const [storeDescription, setStoreDescription] = useState(application.storeDescription || '');
   const [ownerName, setOwnerName] = useState(application.ownerName);
   const [ownerWhatsapp, setOwnerWhatsapp] = useState(application.ownerWhatsapp);
@@ -621,10 +621,6 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
                   {storeTypes.map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
-                  {/* Keep the current value selectable even if it's not in the list */}
-                  {storeType && !storeTypes.includes(storeType) && (
-                    <option value={storeType}>{storeType} (current)</option>
-                  )}
                 </select>
               </div>
 

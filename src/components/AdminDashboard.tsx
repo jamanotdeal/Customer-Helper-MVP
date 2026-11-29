@@ -130,7 +130,7 @@ import { AdminDateRange, rangeForPreset, rangeBoundsIso, isInRange, describeRang
 import { matchesQuery, matchesAnyField } from '@/lib/searchUtils';
 import { SettingsAccordionSection } from './admin/SettingsAccordionSection';
 import { compressImage, uploadImageIfInline, IMAGE_UPLOAD_FAILED_MESSAGE } from '@/lib/imageUtils';
-import { DEFAULT_STORE_TYPES, parseStoreTypes, DEFAULT_SERVICES, getStoreTypesForService, calculateHelperCommission } from '@/lib/pricing';
+import { DEFAULT_STORE_TYPES, parseStoreTypes, DEFAULT_SERVICES, getStoreTypesForService, resolveShopStoreType, calculateHelperCommission } from '@/lib/pricing';
 import {
   exportUsersToCSV,
   exportUsersToPDF,
@@ -2031,7 +2031,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       bankInstructions: bankInstructions.trim() || undefined,
       cashInstructions: cashInstructions.trim() || undefined,
       storeTypes: parseStoreTypes(storeTypesText),
-      serviceStoreTypeMap: Object.keys(serviceStoreTypeMap).length > 0 ? serviceStoreTypeMap : undefined,
+      serviceStoreTypeMap: (() => {
+        const validSet = new Set(parseStoreTypes(storeTypesText).map((t) => t.trim()));
+        const cleaned: Record<string, string[]> = {};
+        for (const [svc, types] of Object.entries(serviceStoreTypeMap)) {
+          const validTypes = (types || []).filter((t) => validSet.has(t.trim()));
+          if (validTypes.length > 0) cleaned[svc] = validTypes;
+        }
+        return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+      })(),
       // Blocked user custom notice & modal settings
       blockedUserModalTitle: blockedUserModalTitle.trim() || undefined,
       blockedUserModalSubtitle: blockedUserModalSubtitle.trim() || undefined,
@@ -8903,9 +8911,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onClick={() => {
                       const servicesList = servicesText.split('\n').map((s) => s.trim()).filter(Boolean);
                       const svcs = servicesList.length > 0 ? servicesList : DEFAULT_SERVICES;
+                      const allStoreTypes = parseStoreTypes(storeTypesText);
+                      const validSet = new Set(allStoreTypes.map((t) => t.trim().toLowerCase()));
                       const newMap: Record<string, string[]> = {};
                       svcs.forEach((svc) => {
-                        newMap[svc] = getStoreTypesForService(svc);
+                        const matched = getStoreTypesForService(svc, undefined, allStoreTypes)
+                          .filter((t) => validSet.has(t.trim().toLowerCase()));
+                        newMap[svc] = matched;
                       });
                       setServiceStoreTypeMap(newMap);
                     }}
@@ -8933,7 +8945,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   return (
                     <div className="space-y-3">
                       {svcs.map((svcName) => {
-                        const selectedTypes = serviceStoreTypeMap[svcName] || [];
+                        const rawSelected = serviceStoreTypeMap[svcName] || [];
+                        const selectedTypes = rawSelected.filter((t) => allStoreTypes.includes(t));
                         const isAllSelected = allStoreTypes.length > 0 && selectedTypes.length === allStoreTypes.length;
 
                         return (
@@ -9529,11 +9542,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       {activeTab === 'SHOPS' && isTabAllowed('SHOPS') && (() => {
         const shopsSource = serverShops !== null ? serverShops : shops;
         const predefinedCategories = parseStoreTypes(fallbackStore.pricingSettings.storeTypes);
-        const dynamicCats = new Set<string>(predefinedCategories);
-        shopsSource.forEach((s) => {
-          if (s.type && s.type.trim()) dynamicCats.add(s.type.trim());
-        });
-        const allShopCategories = Array.from(dynamicCats).sort();
+        const allShopCategories = predefinedCategories;
 
         let filteredShops = [...shopsSource];
         if (isZoneFiltered && targetZoneIds) {
@@ -9548,7 +9557,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           });
         }
         if (shopsCategoryFilter !== 'ALL') {
-          filteredShops = filteredShops.filter((s) => (s.type || '').trim() === shopsCategoryFilter.trim());
+          filteredShops = filteredShops.filter((s) => resolveShopStoreType(s, predefinedCategories) === shopsCategoryFilter.trim());
         }
         if (shopsActiveFilter !== 'ALL') {
           filteredShops = filteredShops.filter((s) => {
@@ -9787,7 +9796,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     <option value="ALL">All Categories ({shopsSource.length})</option>
                     {allShopCategories.map((cat) => {
-                      const count = shopsSource.filter((s) => (s.type || '').trim() === cat.trim()).length;
+                      const count = shopsSource.filter((s) => resolveShopStoreType(s, predefinedCategories) === cat.trim()).length;
                       return (
                         <option key={cat} value={cat}>
                           {cat} ({count})
@@ -10879,7 +10888,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                               {(s.isActive !== undefined ? s.isActive : (s.isOpen !== false)) ? '🟢 Active' : '🔴 Inactive'}
                                             </span>
                                             <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-900 text-[10px] font-bold">
-                                              {s.type}
+                                              {resolveShopStoreType(s, predefinedCategories)}
                                             </span>
                                           </div>
                                         </div>
@@ -11025,7 +11034,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               )}
                               <div className="mt-1.5 flex items-center gap-1.5 flex-wrap" onClick={(e) => e.stopPropagation()}>
                                 <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-900 font-bold text-[9px] border border-purple-200">
-                                  {s.type}
+                                  {resolveShopStoreType(s, predefinedCategories)}
                                 </span>
                                 <button
                                   type="button"

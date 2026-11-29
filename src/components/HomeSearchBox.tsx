@@ -5,7 +5,7 @@ import { ShopPhoto } from './ShopPhoto';
 import { fallbackStore } from '@/lib/firebase';
 import { Shop, StoreProduct } from '@/types';
 import { useCart } from '@/context/CartContext';
-import { DEFAULT_SERVICES } from '@/lib/pricing';
+import { DEFAULT_SERVICES, resolveShopStoreType } from '@/lib/pricing';
 import { hapticFeedback } from '@/lib/native';
 import { isShopOpenNow } from './StoreGrid';
 import { ProductVariantSelectorModal } from './ProductVariantSelectorModal';
@@ -89,7 +89,7 @@ function scoreShop(shop: Shop, query: string): number {
   if (!query || !shop.name) return 0;
   const q = query.trim().toLowerCase();
   const name = shop.name.trim().toLowerCase();
-  const type = (shop.type || '').trim().toLowerCase();
+  const type = resolveShopStoreType(shop, fallbackStore.pricingSettings?.storeTypes).trim().toLowerCase();
   const desc = (shop.description || '').trim().toLowerCase();
 
   let score = 0;
@@ -597,7 +597,7 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
                               {shop.name}
                             </p>
                             <p className="text-[10px] text-gray-400 truncate">
-                              {shop.type || 'দোকান'} {isShopOpenNow(shop) ? '• খোলা' : '• বন্ধ'}
+                              {resolveShopStoreType(shop, fallbackStore.pricingSettings?.storeTypes) || 'দোকান'} {isShopOpenNow(shop) ? '• খোলা' : '• বন্ধ'}
                             </p>
                           </div>
                         </div>

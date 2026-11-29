@@ -69,7 +69,7 @@ import {
   Referral,
 } from '@/types';
 
-import { DEFAULT_PRICING_SETTINGS, calculateHelperCommission, isHelperWithinOrderRadius, getCoinsForService } from './pricing';
+import { DEFAULT_PRICING_SETTINGS, calculateHelperCommission, isHelperWithinOrderRadius, getCoinsForService, resolveStoreTypeValue } from './pricing';
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
@@ -10249,7 +10249,7 @@ class FallbackStore {
     const shop: Shop = {
       id: shopId,
       name: existing.storeName,
-      type: existing.storeType,
+      type: resolveStoreTypeValue(existing.storeType, this.pricingSettings?.storeTypes),
       description: existing.storeDescription,
       photoUrl: existing.photoUrl,
       contactPerson: existing.ownerName,

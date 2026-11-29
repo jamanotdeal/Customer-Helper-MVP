@@ -6,7 +6,7 @@ import { Shop, LocationData, UserProfile } from '@/types';
 import { fallbackStore, db } from '@/lib/firebase';
 import { doc, setDoc, deleteDoc, query, collection, where } from 'firebase/firestore';
 import { getDocs } from '@/lib/firestoreMetered';
-import { parseStoreTypes } from '@/lib/pricing';
+import { parseStoreTypes, resolveShopStoreType } from '@/lib/pricing';
 import { useAuth } from '@/context/AuthContext';
 import { MapPickerModal } from './MapPickerModal';
 import {
@@ -38,7 +38,9 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
 
   // ── Form fields (mirror of StoreApplicationModal) ──────────────────────────
   const [storeName, setStoreName] = useState(shopToEdit?.name || '');
-  const [storeType, setStoreType] = useState(shopToEdit?.type || storeTypes[0] || '');
+  const [storeType, setStoreType] = useState(() =>
+    shopToEdit ? resolveShopStoreType(shopToEdit, storeTypes) : (storeTypes[0] || '')
+  );
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
 
@@ -375,6 +377,7 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
         id: shopToEdit?.id || `shop-${Date.now()}`,
         name: storeName.trim(),
         type: storeType.trim(),
+        category: undefined,
         description: storeDescription.trim() || undefined,
         contactPerson: ownerName.trim(),
         whatsapp: ownerWhatsapp.trim(),

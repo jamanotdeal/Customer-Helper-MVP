@@ -161,25 +161,79 @@ export const parseStoreTypes = (rawTypes?: string[] | string | null): string[] =
 };
 
 /**
+ * Resolves a raw store type string against the admin-configured store types list.
+ * If the raw type is missing or not in the configured list, defaults to the LAST
+ * category in the list (as configured by admin).
+ */
+export function resolveStoreTypeValue(
+  rawType?: string | null,
+  configuredStoreTypes?: string[] | string | null
+): string {
+  const validTypes = parseStoreTypes(configuredStoreTypes);
+  const fallbackType = validTypes[validTypes.length - 1] || '';
+  const trimmed = (rawType || '').trim().toLowerCase();
+  if (!trimmed) return fallbackType;
+
+  const matched = validTypes.find((t) => t.trim().toLowerCase() === trimmed);
+  return matched || fallbackType;
+}
+
+/**
+ * Resolves a shop's effective category/type against the admin-configured store types list.
+ * Checks `shop.type` first, then `shop.category`. If neither matches any admin-configured
+ * category, defaults to the LAST category in the list.
+ */
+export function resolveShopStoreType(
+  shop?: Pick<Shop, 'type' | 'category'> | null,
+  configuredStoreTypes?: string[] | string | null
+): string {
+  const validTypes = parseStoreTypes(configuredStoreTypes);
+  const fallbackType = validTypes[validTypes.length - 1] || '';
+  if (!shop) return fallbackType;
+
+  const typeTrimmed = (shop.type || '').trim().toLowerCase();
+  if (typeTrimmed) {
+    const matchedType = validTypes.find((t) => t.trim().toLowerCase() === typeTrimmed);
+    if (matchedType) return matchedType;
+  }
+
+  const catTrimmed = (shop.category || '').trim().toLowerCase();
+  if (catTrimmed) {
+    const matchedCat = validTypes.find((t) => t.trim().toLowerCase() === catTrimmed);
+    if (matchedCat) return matchedCat;
+  }
+
+  return fallbackType;
+}
+
+/**
  * Returns connected store types for a given service category.
  * Supports custom admin mapping or smart keyword fallback.
  */
 export function getStoreTypesForService(
   serviceName: string,
-  customMapping?: Record<string, string[]>
+  customMapping?: Record<string, string[]>,
+  configuredStoreTypes?: string[] | string | null
 ): string[] {
-  if (!serviceName) return DEFAULT_STORE_TYPES;
+  const allValidTypes = parseStoreTypes(configuredStoreTypes);
+  if (!serviceName) return allValidTypes;
 
   // 1. Check custom admin mapping if provided
   if (customMapping && customMapping[serviceName] && customMapping[serviceName].length > 0) {
-    return customMapping[serviceName];
+    if (configuredStoreTypes) {
+      const validSet = new Set(allValidTypes.map((t) => t.trim().toLowerCase()));
+      const filtered = customMapping[serviceName].filter((t) => validSet.has(t.trim().toLowerCase()));
+      if (filtered.length > 0) return filtered;
+    } else {
+      return customMapping[serviceName];
+    }
   }
 
   const s = serviceName.toLowerCase().trim();
 
   // All / general options
   if (s === 'all' || s.includes('সকল') || s.includes('সব দোকান') || s.includes('mix') || s.includes('onno') || s.includes('অন্যান্য')) {
-    return DEFAULT_STORE_TYPES;
+    return allValidTypes;
   }
 
   // Bazar / Grocery
@@ -248,30 +302,27 @@ export function getStoreTypesForService(
 export function isShopMatchingService(
   shop: Shop,
   serviceName: string,
-  customMapping?: Record<string, string[]>
+  customMapping?: Record<string, string[]>,
+  configuredStoreTypes?: string[] | string | null
 ): boolean {
   if (!serviceName) return true;
+
+  const hasCustomMapping = Boolean(
+    customMapping && customMapping[serviceName] && customMapping[serviceName].length > 0
+  );
+
   const s = serviceName.toLowerCase().trim();
-  if (s === 'all' || s.includes('সকল') || s.includes('সব দোকান') || s.includes('mix')) {
+  if (!hasCustomMapping && (s === 'all' || s.includes('সকল') || s.includes('সব দোকান') || s.includes('mix'))) {
     return true;
   }
 
-  const connectedTypes = getStoreTypesForService(serviceName, customMapping);
-  const shopType = (shop.type || '').trim().toLowerCase();
-  const shopCategory = (shop.category || '').trim().toLowerCase();
-  const shopName = (shop.name || '').trim().toLowerCase();
-  const shopDesc = (shop.description || '').trim().toLowerCase();
+  const connectedTypes = getStoreTypesForService(serviceName, customMapping, configuredStoreTypes);
+  const resolvedType = resolveShopStoreType(shop, configuredStoreTypes).trim().toLowerCase();
+  if (!resolvedType) return false;
 
   return connectedTypes.some((t) => {
     const target = t.trim().toLowerCase();
-    if (!target) return false;
-    return (
-      shopType.includes(target) ||
-      target.includes(shopType) ||
-      (shopCategory && (shopCategory.includes(target) || target.includes(shopCategory))) ||
-      shopName.includes(target) ||
-      shopDesc.includes(target)
-    );
+    return Boolean(target) && resolvedType === target;
   });
 }
 

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { X, Store, Check, AlertCircle, MapPin, Edit } from 'lucide-react';
 import { fallbackStore } from '@/lib/firebase';
-import { parseStoreTypes } from '@/lib/pricing';
+import { parseStoreTypes, resolveShopStoreType } from '@/lib/pricing';
 import { Shop, LocationData } from '@/types';
 import { MapPickerModal } from './MapPickerModal';
 
@@ -17,7 +17,7 @@ export const EditStoreModal: React.FC<EditStoreModalProps> = ({ shop, onClose })
 
   // Form fields
   const [storeName, setStoreName] = useState(shop.name);
-  const [storeType, setStoreType] = useState(shop.type || storeTypes[0] || '');
+  const [storeType, setStoreType] = useState(() => resolveShopStoreType(shop, storeTypes));
   const [storeDescription, setStoreDescription] = useState(shop.description || '');
   const [ownerName, setOwnerName] = useState(shop.contactPerson || '');
   const [ownerWhatsapp, setOwnerWhatsapp] = useState(shop.whatsapp || '');
@@ -59,6 +59,7 @@ export const EditStoreModal: React.FC<EditStoreModalProps> = ({ shop, onClose })
         ...shop,
         name: storeName.trim(),
         type: storeType,
+        category: undefined,
         description: storeDescription.trim(),
         contactPerson: ownerName.trim(),
         whatsapp: ownerWhatsapp.trim(),

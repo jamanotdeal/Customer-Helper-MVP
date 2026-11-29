@@ -46,6 +46,7 @@ export const StoreApplicationModal: React.FC<StoreApplicationModalProps> = ({ on
       setLatestApp(getLatestApp());
       const currentTypes = parseStoreTypes(fallbackStore.pricingSettings.storeTypes);
       setStoreTypes(currentTypes);
+      setStoreType((prev) => (prev && currentTypes.includes(prev) ? prev : currentTypes[0] || ''));
     });
     return () => unsub();
   // eslint-disable-next-line react-hooks/exhaustive-deps
