@@ -4,7 +4,13 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Order, WithdrawalRequest, OrderFeedback } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
-import { calculateHelperCommission, calculateCustomStoreFee } from '@/lib/pricing';
+import {
+  calculateHelperCommission,
+  calculateCustomStoreFee,
+  calculateEstimatedFee,
+  calculateDistanceKm,
+  resolveBaseDeliveryFee,
+} from '@/lib/pricing';
 import { useModal } from '../CustomModal';
 import {
   X,
@@ -477,19 +483,9 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
     let totalEarned = 0;
     let totalPlatformShare = 0;
     let paidCommission = 0;
-
-    filteredDeliveredOrders.forEach((o) => {
-      const { baseFeeForHelper, helperShare, platformShare } = getOrderFinancials(o);
-      totalCollected += baseFeeForHelper;
-      totalEarned += helperShare;
-      totalPlatformShare += platformShare;
-    });
-
-    filteredWithdrawals.forEach((w) => {
-      if (w.status === 'APPROVED') {
-        paidCommission += w.amount;
-      }
-    });
+    let totalProcessingFee = 0;
+    let totalCustomStoreFee = 0;
+    let baseDeliveryCollected = 0;
 
     // Shop / Store order financials for this helper in the date range
     let totalStoreOrdersAmount = 0;
@@ -498,7 +494,57 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
 
     const storeApplications = Array.from(fallbackStore.storeApplications.values());
     filteredDeliveredOrders.forEach((o) => {
-      const shopOrders = fallbackStore.getShopOrdersForOrder(o.id).filter((so) => so.status !== 'CANCELED');
+      const { baseFeeForHelper, helperShare, platformShare } = getOrderFinancials(o);
+      totalCollected += baseFeeForHelper;
+      totalEarned += helperShare;
+      totalPlatformShare += platformShare;
+
+      const orderProcessingFee = o.processingFee || 0;
+      totalProcessingFee += orderProcessingFee;
+
+      const shopOrders = fallbackStore
+        .getShopOrdersForOrder(o.id)
+        .filter((so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');
+
+      const customFeeInfo = calculateCustomStoreFee(
+        o,
+        shopOrders,
+        fallbackStore.pricingSettings,
+        fallbackStore.shops
+      );
+      const orderCustomStoreFee = customFeeInfo.totalFee;
+      totalCustomStoreFee += orderCustomStoreFee;
+
+      // Reconcile base delivery fee against custom store fee without double-counting
+      const rawDist = (() => {
+        if (o.approximateDistanceKm && o.approximateDistanceKm > 0) return o.approximateDistanceKm;
+        const p = o.pickupLocation;
+        const d = o.deliveryLocation;
+        if (p?.lat && p?.lng && d?.lat && d?.lng) {
+          return Math.round(calculateDistanceKm(p.lat, p.lng, d.lat, d.lng) * 10) / 10;
+        }
+        return 0;
+      })();
+      const distKm = rawDist > 0 ? Math.ceil(rawDist) : 0;
+      const wtKg = (o.weightKg ?? 0) > 0 ? Math.ceil(o.weightKg!) : 0;
+      const estBase = calculateEstimatedFee(
+        {
+          distanceKm: distKm,
+          weightKg: wtKg,
+          isReturnRequested: !!o.needDeliveryBack || !!o.needReturnItems,
+          productPrice: o.productCost || 0,
+        },
+        fallbackStore.pricingSettings
+      );
+      const deliverySubtotalWithCustom = estBase.deliverySubtotal + orderCustomStoreFee;
+      const resolvedDeliveryWithCustom = resolveBaseDeliveryFee(
+        { ...o, deliveryFee: baseFeeForHelper, isFreeDelivery: false },
+        deliverySubtotalWithCustom,
+        orderProcessingFee,
+        estBase.returnFee || 0
+      );
+      baseDeliveryCollected += Math.max(0, resolvedDeliveryWithCustom - orderCustomStoreFee);
+
       shopOrders.forEach((so) => {
         const price = so.price || 0;
         if (price <= 0) return;
@@ -525,14 +571,26 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       });
     });
 
-    // Total receivable by admin = total delivery collected + returnable store amounts + non-acceptable store commissions
-    const totalAdminReceivable = totalCollected + returnableStoreAmount + nonAcceptableStoreCommission;
+    filteredWithdrawals.forEach((w) => {
+      if (w.status === 'APPROVED') {
+        paidCommission += w.amount;
+      }
+    });
+
+    // Total receivable by admin = base delivery collected + returnable store amounts + non-acceptable store commissions + processing fees + customer store fees
+    const totalAdminReceivable =
+      baseDeliveryCollected +
+      returnableStoreAmount +
+      nonAcceptableStoreCommission +
+      totalProcessingFee +
+      totalCustomStoreFee;
     const completedCount = filteredDeliveredOrders.length;
     const avgRevenuePerOrder = completedCount > 0 ? Math.round(totalCollected / completedCount) : 0;
     const avgPlatformSharePerOrder = completedCount > 0 ? Math.round(totalPlatformShare / completedCount) : 0;
 
     return {
       totalCollected,
+      baseDeliveryCollected,
       totalEarned,
       totalPlatformShare,
       paidCommission,
@@ -544,6 +602,8 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       totalStoreOrdersAmount,
       returnableStoreAmount,
       nonAcceptableStoreCommission,
+      totalProcessingFee,
+      totalCustomStoreFee,
       totalAdminReceivable,
     };
   }, [filteredDeliveredOrders, filteredWithdrawals, performanceKPIs.avgDeliveryTimeText]);
@@ -1970,9 +2030,28 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                   <div className="p-2.5 bg-gradient-to-br from-indigo-50 to-blue-50 rounded-2xl border border-indigo-300 shadow-xs text-left">
                     <span className="text-[10px] font-bold text-indigo-800 uppercase block">Total Payable Amount</span>
                     <span className="text-base font-black text-indigo-900 block leading-tight">৳{earningsMetrics.totalAdminReceivable}</span>
-                    <span className="text-[9px] text-indigo-600/80 block mt-0.5">
-                      Delivery collected + returnable + store comm.
-                    </span>
+                    <div className="mt-1.5 pt-1 border-t border-indigo-200/70 space-y-0.5 text-[9px] text-indigo-700/90 font-semibold">
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Delivery collected</span>
+                        <span className="font-bold text-indigo-950">৳{earningsMetrics.baseDeliveryCollected}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Returnable</span>
+                        <span className="font-bold text-indigo-950">৳{earningsMetrics.returnableStoreAmount}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Store comm.</span>
+                        <span className="font-bold text-indigo-950">৳{earningsMetrics.nonAcceptableStoreCommission}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Processing fees</span>
+                        <span className="font-bold text-indigo-950">৳{earningsMetrics.totalProcessingFee}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span>Customer store fees</span>
+                        <span className="font-bold text-indigo-950">৳{earningsMetrics.totalCustomStoreFee}</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
