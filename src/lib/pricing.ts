@@ -490,10 +490,10 @@ export function calculateEstimatedFee(
     customStoreFee = customStoreItemCount * customStoreUnitFee;
   }
 
-  let deliverySubtotal = distanceFee + weightFee + customStoreFee;
-  if (deliverySubtotal < minFee) {
-    deliverySubtotal = minFee;
-  }
+  const rawDistanceWeight = distanceFee + weightFee;
+  const isBaseFeeApplied = rawDistanceWeight < minFee;
+  const baseDeliveryFee = isBaseFeeApplied ? minFee : rawDistanceWeight;
+  const deliverySubtotal = baseDeliveryFee + customStoreFee;
   const returnFee = params.isReturnRequested ? Math.round((deliverySubtotal * returnPercent) / 100) : 0;
 
   let processingFee = 0;
@@ -515,6 +515,8 @@ export function calculateEstimatedFee(
 
   return {
     basePrice,
+    baseDeliveryFee,
+    isBaseFeeApplied,
     distanceFee,
     weightFee,
     deliverySubtotal,
@@ -531,6 +533,45 @@ export function calculateEstimatedFee(
     perKgRate,
     minFee,
   };
+}
+
+/**
+ * Resolves the base delivery fee (excluding processingFee and returnFee) for an order.
+ * Guard against legacy/buggy writes that stored `totalFee` (which already included
+ * processingFee and/or returnFee) into `order.deliveryFee`, which would otherwise
+ * double-count those fees when the summary adds them on top of `deliveryFee`.
+ */
+export function resolveBaseDeliveryFee(
+  order: Pick<Order, 'deliveryFee' | 'isFreeDelivery' | 'feeAdjustment'> | null | undefined,
+  computedDeliverySubtotal: number,
+  processingFee: number = 0,
+  returnFee: number = 0,
+  options?: { preferStoredWhenUnpolluted?: boolean }
+): number {
+  if (!order || order.isFreeDelivery) return 0;
+
+  const rawDeliveryFee = Number(order.deliveryFee) || 0;
+  const subtotal = Math.max(0, Number(computedDeliverySubtotal) || 0);
+  const proc = Math.max(0, Number(processingFee) || 0);
+  const ret = Math.max(0, Number(returnFee) || 0);
+
+  const isPollutedTotalFee =
+    !order.feeAdjustment &&
+    (
+      (proc > 0 && rawDeliveryFee === subtotal + proc) ||
+      (ret > 0 && rawDeliveryFee === subtotal + ret) ||
+      ((proc > 0 || ret > 0) && rawDeliveryFee === subtotal + proc + ret)
+    );
+
+  if (isPollutedTotalFee) {
+    return subtotal;
+  }
+
+  if (options?.preferStoredWhenUnpolluted) {
+    return rawDeliveryFee;
+  }
+
+  return Math.max(rawDeliveryFee, subtotal);
 }
 
 /**

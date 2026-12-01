@@ -13,7 +13,7 @@ import {
   Star, Sparkles, FileText, ShieldCheck, DollarSign, Trash2, Plus,
   Store, AlertCircle, UserX, Copy, CreditCard, Wallet, ChevronLeft, Landmark,
 } from 'lucide-react';
-import { DEFAULT_SERVICES, getServiceDescriptionHint, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee } from '@/lib/pricing';
+import { DEFAULT_SERVICES, getServiceDescriptionHint, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
 import { ServiceIcon } from './ServiceIcon';
 import { getStatusBadgeInfo } from './OrderCard';
 import { formatPlacedDateTime } from '@/lib/timeUtils';
@@ -574,11 +574,11 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
 
   const feeMaxLimit = fallbackStore.pricingSettings.feeCalculatorMaxLimit ?? 70;
   const computedDeliverySubtotal = estdPricing
-    ? Math.max(estdPricing.distanceFee + estdPricing.weightFee + effectiveCustomStoreFee, estdPricing.minFee)
+    ? Math.max(estdPricing.distanceFee + estdPricing.weightFee, estdPricing.minFee) + effectiveCustomStoreFee
     : 0;
-  const calculatedDeliveryFee = order.isFreeDelivery ? 0 : Math.max(order.deliveryFee || 0, computedDeliverySubtotal);
   const effectiveProcessingFee = ((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing) ? estdPricing.processingFee : (order?.processingFee || 0);
   const effectiveReturnFee = (estdPricing && estdPricing.returnFee > 0) ? estdPricing.returnFee : 0;
+  const calculatedDeliveryFee = resolveBaseDeliveryFee(order, computedDeliverySubtotal, effectiveProcessingFee, effectiveReturnFee);
   const totalDeliveryFeeForLimit = order.isFreeDelivery ? 0 : (calculatedDeliveryFee + effectiveProcessingFee + effectiveReturnFee);
   const isDeliveryFeePendingConfirmation = !order.isFreeDelivery && feeMaxLimit > 0 && totalDeliveryFeeForLimit > feeMaxLimit && !order.exceededFeeConfirmed;
   const effectiveDeliveryFee = isDeliveryFeePendingConfirmation ? 0 : calculatedDeliveryFee;
@@ -793,13 +793,13 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                   <p className="text-[10px] text-amber-200 font-semibold">Delivery</p>
                   <p className="text-sm font-black text-amber-300">Free (🎁)</p>
                 </div>
-              ) : order.deliveryFee > 0 ? (
+              ) : calculatedDeliveryFee > 0 ? (
                 <div
                   onClick={scrollToCalculationSummary}
                   className="bg-white/10 rounded-2xl px-3 py-2 text-center cursor-pointer hover:bg-white/20 transition-all"
                 >
                   <p className="text-[10px] text-white/60 font-semibold">Delivery</p>
-                  <p className="text-sm font-black">{isDeliveryFeePendingConfirmation ? 'N/A' : `৳${order.deliveryFee}`}</p>
+                  <p className="text-sm font-black">{isDeliveryFeePendingConfirmation ? 'N/A' : `৳${effectiveDeliveryFee}`}</p>
                 </div>
               ) : null}
               {grandTotalPayable > 0 && (
@@ -1367,16 +1367,23 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                 </div>
               )}
 
-              <div className="border-t border-gray-200 pt-2 flex items-center justify-between">
-                <div className="flex items-center space-x-1.5">
-                  <span className="font-bold text-gray-800 text-sm">Delivery Fee</span>
-                  {order.isFreeDelivery && (
-                    <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                      🎁 ফ্রি ডেলিভারি (Reward Claimed)
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col items-start gap-0.5">
+                  <div className="flex items-center space-x-1.5 flex-wrap">
+                    <span className="text-gray-500 font-bold">Delivery Fee</span>
+                    {order.isFreeDelivery && (
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                        🎁 ফ্রি ডেলিভারি (Reward Claimed)
+                      </span>
+                    )}
+                  </div>
+                  {!order.isFreeDelivery && estdPricing.isBaseFeeApplied && !order.feeAdjustment && (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
+                      Base fee counted
                     </span>
                   )}
                 </div>
-                <span className="text-base font-black text-emerald-850">
+                <span className="font-bold text-gray-900">
                   {isDeliveryFeePendingConfirmation ? 'N/A' : `৳${effectiveDeliveryFee}`}
                 </span>
               </div>

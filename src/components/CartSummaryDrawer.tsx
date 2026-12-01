@@ -800,10 +800,17 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
 
                   {/* Delivery Distance with per-km rate and cost */}
                   <div className="flex items-center justify-between text-gray-600 text-[11px]">
-                    <span className="flex items-center gap-1">
-                      <Navigation className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      ডেলিভারি দূরত্ব (৳{feeEst.perKmRate}/কিমি):
-                    </span>
+                    <div className="flex flex-col items-start gap-0.5">
+                      <span className="flex items-center gap-1">
+                        <Navigation className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ডেলিভারি দূরত্ব (৳{feeEst.perKmRate}/কিমি):
+                      </span>
+                      {!useFreeDelivery && feeEst.isBaseFeeApplied && (
+                        <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
+                          Base fee counted
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1.5">
                       {isCalculatingDistance ? (
                         <span className="text-gray-400 font-semibold animate-pulse text-[10px]">

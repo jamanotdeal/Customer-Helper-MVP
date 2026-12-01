@@ -3,7 +3,7 @@ import { Order, OrderStatus, LocationData } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { MapPickerModal } from '../MapPickerModal';
 import { HelperOrderMapModal } from '../HelperOrderMapModal';
-import { calculateHelperCommission, calculateEstimatedFee, calculateDistanceKm, calculateCustomStoreFee } from '@/lib/pricing';
+import { calculateHelperCommission, calculateEstimatedFee, calculateDistanceKm, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
 import { fetchRoadRoute } from '@/lib/routeUtils';
 import { useModal } from '../CustomModal';
 import { useAuth } from '@/context/AuthContext';
@@ -491,15 +491,21 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
       return 0;
     })();
 
+    const toggleShopOrders = fallbackStore.getShopOrdersForOrder(orderId);
+    const toggleCustomStore = pricingSettings?.customStorePricingEnabled !== false
+      ? calculateCustomStoreFee(currentOrder, toggleShopOrders, fallbackStore.pricingSettings, fallbackStore.shops)
+      : { count: 0, totalFee: 0, unitFee: 0 };
+
     const estd = calculateEstimatedFee({
       distanceKm: Math.ceil(rawDist),
       weightKg: Math.ceil(currentOrder.weightKg || 0),
       isReturnRequested: adminTwoWayEnabled,
       productPrice: currentOrder.productCost || 0,
+      customStoreItemCount: toggleCustomStore.count,
     }, fallbackStore.pricingSettings);
 
     if (adminTwoWayEnabled !== !!currentOrder.needDeliveryBack) {
-      updatedFee = estd.totalFee;
+      updatedFee = estd.deliverySubtotal;
     }
 
     const oldModeText = currentOrder.needDeliveryBack
@@ -1795,9 +1801,12 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                 : 0;
               const platformRevenueTotal = platformRevenue + processingFeeValue;
               const isFreeDeliv = !!order.isFreeDelivery;
-              const effectiveCustomerDeliveryFee = isFreeDeliv ? 0 : order.deliveryFee;
+              const deliverySubtotalWithCustom = est.deliverySubtotal + customStoreFeeVal;
+              const effectiveCustomerDeliveryFee = isFreeDeliv
+                ? 0
+                : resolveBaseDeliveryFee(order, deliverySubtotalWithCustom, processingFeeValue, est.returnFee || 0);
               const appliedDueVal = order.appliedDuePayment?.amount || 0;
-              const totalCollectable = effectiveCustomerDeliveryFee + effectiveProductCost + processingFeeValue + (est.returnFee || 0) + appliedDueVal + customStoreFeeVal;
+              const totalCollectable = effectiveCustomerDeliveryFee + effectiveProductCost + processingFeeValue + (est.returnFee || 0) + appliedDueVal;
               const feeRows: { label: string; value: string | number; sub?: string; color?: string; bold?: boolean }[] = [
                 {
                   label: 'Product Cost (পণ্যের দাম)',
@@ -1869,7 +1878,16 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                           </span>
                         </div>
                       ) : (
-                        <p className="text-[9px] text-emerald-600 mt-0.5">Charged to customer</p>
+                        <>
+                          {est.isBaseFeeApplied && !order.feeAdjustment && (
+                            <div className="mt-1">
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800 border border-emerald-200 leading-none inline-block">
+                                Base fee counted
+                              </span>
+                            </div>
+                          )}
+                          <p className="text-[9px] text-emerald-600 mt-0.5">Charged to customer</p>
+                        </>
                       )}
                     </div>
                     <div className="p-3 rounded-xl bg-gray-50 border border-gray-200 text-center">
@@ -1905,7 +1923,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                       <div className="text-right">
                         <span className="text-2xl font-black">৳{totalCollectable}</span>
                         <p className="text-[10px] text-emerald-200">
-                          ({effectiveCustomerDeliveryFee} fee{isFreeDeliv ? ' [Reward Claimed]' : ''} + {calculatedProductCost > 0 ? calculatedProductCost : 0} products{processingFeeValue > 0 ? ` + ${processingFeeValue} processing` : ''}{customStoreFeeVal > 0 ? ` + ${customStoreFeeVal} custom store` : ''})
+                          ({effectiveCustomerDeliveryFee} fee{isFreeDeliv ? ' [Reward Claimed]' : ''} + {calculatedProductCost > 0 ? calculatedProductCost : 0} products{processingFeeValue > 0 ? ` + ${processingFeeValue} processing` : ''})
                         </p>
                       </div>
                     </div>

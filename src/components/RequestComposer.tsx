@@ -585,13 +585,14 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
       const distKm = (orderPickupLat && orderPickupLng && orderDeliveryLat && orderDeliveryLng)
         ? calculateDistanceKm(orderPickupLat, orderPickupLng, orderDeliveryLat, orderDeliveryLng)
         : 0;
-      const estdFee = calculateEstimatedFee({
+      const estdFeeResult = calculateEstimatedFee({
         distanceKm: Math.ceil(distKm),
         weightKg: 0,
         isReturnRequested: false,
         productPrice: pricedTotal,
-      }, fallbackStore.pricingSettings).totalFee;
-      const initialFee = Math.max(estdFee, fallbackStore.pricingSettings.feeCalculatorMinFee ?? 20);
+      }, fallbackStore.pricingSettings);
+      const initialFee = Math.max(estdFeeResult.deliverySubtotal, fallbackStore.pricingSettings.feeCalculatorMinFee ?? 20);
+      const processingFee = estdFeeResult.processingFee;
 
       const reqCoins = fallbackStore.pricingSettings.freeDeliveryRequiredCoins ?? 50;
       const isFree = useFreeDelivery && (user.coins || 0) >= reqCoins;
@@ -640,6 +641,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
 
         deliveryFee: finalDeliveryFee,
         originalDeliveryFee: initialFee,
+        processingFee: processingFee > 0 ? processingFee : undefined,
         isFreeDelivery: isFree,
         deliveryDiscountPercent: isFree ? discountPct : undefined,
         coinsRedeemedForDelivery: isFree ? reqCoins : undefined,

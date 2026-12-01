@@ -1038,7 +1038,14 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
 
                 {/* Delivery Fee */}
                 <div className="flex items-center justify-between text-gray-600 text-[11px]">
-                  <span>ডেলিভারি ফি:</span>
+                  <div className="flex flex-col items-start gap-0.5">
+                    <span>ডেলিভারি ফি:</span>
+                    {!order.isFreeDelivery && feeEst.isBaseFeeApplied && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
+                        Base fee counted
+                      </span>
+                    )}
+                  </div>
                   <span className="font-black text-emerald-800">
                     ৳{order.isFreeDelivery ? 0 : feeEst.deliverySubtotal}
                   </span>

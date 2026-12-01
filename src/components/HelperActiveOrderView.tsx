@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Order, OrderStatus, LocationData, Shop, ShopOrder, ShopOrderStatus, ShopOrderItemPrice, OrderEditChange, OrderEditHistoryItem, OrderItem, UserProfile } from '@/types';
 import { fallbackStore, ShopOrderError } from '@/lib/firebase';
 import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
-import { calculateHelperCommission, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee } from '@/lib/pricing';
+import { calculateHelperCommission, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
 import { ServiceIcon } from './ServiceIcon';
 import { CheckCircle2, Truck, MapPin, PackageCheck, AlertOctagon, Phone, ArrowLeft, DollarSign, Clock, HelpCircle, FileText, ShoppingBag, FileEdit, AlertTriangle, X, Sparkles, Navigation, RotateCcw, CalendarClock, Map as MapIcon, Check, UserCheck, Package, Percent, Send, Store, User, Trash2, Maximize2, Plus, PlusCircle, Wallet, ChevronDown, Info, ShoppingCart, ExternalLink, Search, Loader2, Copy } from 'lucide-react';
 import { getStatusBadgeInfo } from './OrderCard';
@@ -1819,7 +1819,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         }
       });
 
-      let feeUpdate: { deliveryFee?: number; originalDeliveryFee?: number } = {};
+      let feeUpdate: { deliveryFee?: number; originalDeliveryFee?: number; processingFee?: number } = {};
       if (nextMapDist > 0 && o.productCost !== undefined) {
         const recalculated = calculateEstimatedFee({
           distanceKm: Math.max(1, Math.ceil(nextMapDist)),
@@ -1829,8 +1829,9 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           customStoreItemCount: effectiveCustomStoreCountForOrder,
         }, fallbackStore.pricingSettings);
         feeUpdate = {
-          deliveryFee: o.isFreeDelivery ? 0 : recalculated.totalFee,
-          originalDeliveryFee: o.isFreeDelivery ? 0 : recalculated.totalFee,
+          deliveryFee: o.isFreeDelivery ? 0 : recalculated.deliverySubtotal,
+          originalDeliveryFee: recalculated.deliverySubtotal,
+          processingFee: recalculated.processingFee > 0 ? recalculated.processingFee : undefined,
         };
       }
 
@@ -2272,10 +2273,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     customStoreItemCount: effectiveCustomStoreCountForOrder,
   }, fallbackStore.pricingSettings);
 
-  const computedDeliverySubtotal = Math.max(
-    estdPricing.distanceFee + estdPricing.weightFee + effectiveCustomStoreFeeForOrder,
-    estdPricing.minFee
-  );
+  const computedDeliverySubtotal =
+    Math.max(estdPricing.distanceFee + estdPricing.weightFee, estdPricing.minFee) +
+    effectiveCustomStoreFeeForOrder;
+  const effectiveProcFee = ((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing.processingFee > 0)
+    ? estdPricing.processingFee
+    : (order.processingFee || 0);
+  const effectiveRetFee = estdPricing.returnFee > 0 ? estdPricing.returnFee : 0;
+  const resolvedDeliveryFee = resolveBaseDeliveryFee(order, computedDeliverySubtotal, effectiveProcFee, effectiveRetFee);
 
   // Validation: helper must enter product cost (which auto-sets delivery fee) before advancing
   const hasCostAndFee = order.productCost !== undefined;
@@ -2582,13 +2587,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       productPrice: val,
       customStoreItemCount: effectiveCustomStoreCountForOrder,
     }, settings);
-    const finalFee = estd.totalFee;
+    const finalFee = estd.deliverySubtotal;
 
     fallbackStore.updateOrder(order.id, (o) => ({
       ...o,
       productCost: val,
       deliveryFee: o.isFreeDelivery ? 0 : finalFee,
-      originalDeliveryFee: o.isFreeDelivery ? 0 : finalFee,
+      originalDeliveryFee: finalFee,
+      processingFee: estd.processingFee > 0 ? estd.processingFee : undefined,
       lastEditedBy: 'helper',
       lastEditedAt: new Date().toISOString(),
     }));
@@ -2614,7 +2620,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       productPrice: newCost,
       customStoreItemCount: effectiveCustomStoreCountForOrder,
     }, settings);
-    const finalFee = estd.totalFee;
+    const finalFee = estd.deliverySubtotal;
 
     fallbackStore.updateOrder(order.id, (o) => ({
       ...o,
@@ -2622,7 +2628,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       weightKg: safeWeight,
       ...(newApproxDistance !== undefined ? { approximateDistanceKm: Math.max(1, newApproxDistance || 1) } : {}),
       deliveryFee: o.isFreeDelivery ? 0 : finalFee,
-      originalDeliveryFee: o.isFreeDelivery ? 0 : finalFee,
+      originalDeliveryFee: finalFee,
+      processingFee: estd.processingFee > 0 ? estd.processingFee : undefined,
       lastEditedBy: 'helper',
       lastEditedAt: new Date().toISOString(),
     }));
@@ -2730,8 +2737,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
 
   const handleConfirmDeliveryWithModal = () => {
-    const effectiveFee = Math.max(order.deliveryFee || 0, computedDeliverySubtotal);
-    const earned = calculateHelperCommission(effectiveFee, fallbackStore.pricingSettings);
+    const earned = calculateHelperCommission(resolvedDeliveryFee, fallbackStore.pricingSettings);
     setEarnedAmount(earned);
     handleUpdateStatus('DELIVERED');
     setShowCompletionModal(true);
@@ -4529,20 +4535,22 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                           );
                           setShowDeliveryBackModal(true);
                         } else {
-                          const baseFee = calculateEstimatedFee({
+                          const baseFeeResult = calculateEstimatedFee({
                             distanceKm: Math.max(1, Math.ceil(distanceKm)),
                             weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
                             isReturnRequested: false,
-                            productPrice: 0,
-                          }, fallbackStore.pricingSettings).totalFee;
+                            productPrice: activeProductCost,
+                            customStoreItemCount: effectiveCustomStoreCountForOrder,
+                          }, fallbackStore.pricingSettings);
                           fallbackStore.updateOrder(order.id, (o) => ({
                             ...o,
                             needDeliveryBack: false,
                             needReturnItems: false,
                             deliveryBackTime: undefined,
                             deliveryBackSetAt: undefined,
-                            deliveryFee: o.isFreeDelivery ? 0 : baseFee,
-                            originalDeliveryFee: o.isFreeDelivery ? 0 : baseFee,
+                            deliveryFee: o.isFreeDelivery ? 0 : baseFeeResult.deliverySubtotal,
+                            originalDeliveryFee: baseFeeResult.deliverySubtotal,
+                            processingFee: baseFeeResult.processingFee > 0 ? baseFeeResult.processingFee : undefined,
                           }));
                         }
                       }}
@@ -5032,9 +5040,9 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
                   {(() => {
                     const maxLim = fallbackStore.pricingSettings.feeCalculatorMaxLimit ?? 70;
-                    const calcFee = order.isFreeDelivery ? 0 : Math.max(order.deliveryFee || 0, computedDeliverySubtotal);
-                    const procFee = ((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing.processingFee > 0) ? estdPricing.processingFee : (order.processingFee || 0);
-                    const retFee = estdPricing.returnFee > 0 ? estdPricing.returnFee : 0;
+                    const calcFee = resolvedDeliveryFee;
+                    const procFee = effectiveProcFee;
+                    const retFee = effectiveRetFee;
                     const dueAmt = order.appliedDuePayment?.amount || 0;
                     const totalDeliveryFee = order.isFreeDelivery ? 0 : (calcFee + procFee + retFee);
                     const isPendingConfirm = !order.isFreeDelivery && maxLim > 0 && totalDeliveryFee > maxLim && !order.exceededFeeConfirmed;
@@ -5043,23 +5051,30 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
                     return (
                       <>
-                        <div className="border-t border-gray-200 pt-2 flex items-center justify-between">
-                          <div className="flex items-center space-x-1.5">
-                            <span className="font-bold text-gray-800 text-sm">Delivery Fee</span>
-                            {order.isFreeDelivery && (
-                              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
-                                🎁 Free Delivery (Reward Claimed)
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-col items-start gap-0.5">
+                            <div className="flex items-center space-x-1.5 flex-wrap">
+                              <span className="text-gray-500 font-bold">Delivery Fee</span>
+                              {order.isFreeDelivery && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">
+                                  🎁 Free Delivery (Reward Claimed)
+                                </span>
+                              )}
+                            </div>
+                            {!order.isFreeDelivery && estdPricing.isBaseFeeApplied && !order.feeAdjustment && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
+                                Base fee counted
                               </span>
                             )}
                           </div>
                           <div className="flex items-center space-x-1.5">
-                            <span className="text-xs sm:text-sm font-bold text-emerald-850 font-mono">
+                            <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">
                               {order.isFreeDelivery ? '৳0' : isPendingConfirm ? 'N/A' : `৳${calcFee}`}
                             </span>
                             {!isDone && !order.isFreeDelivery && (
                               <button
                                 onClick={() => {
-                                  setFeeInput(String(order.deliveryFee));
+                                  setFeeInput(String(calcFee));
                                   setCustomerAgreed(false);
                                   setShowFeeModal(true);
                                 }}
@@ -5155,7 +5170,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                           )}
                         </div>
                         <p className="text-xs font-black text-gray-900">
-                          ৳{order.customerPayment?.amount ?? (activeProductCost + (order.isFreeDelivery ? 0 : Math.max(order.deliveryFee || 0, computedDeliverySubtotal)) + ((((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing.processingFee > 0) ? estdPricing.processingFee : (order.processingFee || 0))) + (estdPricing.returnFee > 0 ? estdPricing.returnFee : 0) + (order.appliedDuePayment?.amount || 0))}
+                          ৳{order.customerPayment?.amount ?? (activeProductCost + resolvedDeliveryFee + effectiveProcFee + effectiveRetFee + (order.appliedDuePayment?.amount || 0))}
                         </p>
                       </div>
                     </div>
@@ -5314,17 +5329,19 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                       distanceKm: Math.max(1, Math.ceil(distanceKm)),
                       weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
                       isReturnRequested: true,
-                      productPrice: 0,
+                      productPrice: activeProductCost,
+                      customStoreItemCount: effectiveCustomStoreCountForOrder,
                     }, fallbackStore.pricingSettings);
-                    const targetFee = estd.totalFee;
+                    const targetFee = estd.deliverySubtotal;
                     fallbackStore.updateOrder(order.id, (o) => ({
                       ...o,
                       needDeliveryBack: true,
                       needReturnItems: true,
                       deliveryBackTime: returnWhen === 'schedule' ? new Date(deliveryBackTimeInput).toISOString() : undefined,
                       deliveryBackSetAt: returnWhen === 'schedule' ? (o.deliveryBackSetAt || new Date().toISOString()) : undefined,
-                      originalDeliveryFee: o.isFreeDelivery ? 0 : (o.originalDeliveryFee || o.deliveryFee),
+                      originalDeliveryFee: targetFee,
                       deliveryFee: o.isFreeDelivery ? 0 : targetFee,
+                      processingFee: estd.processingFee > 0 ? estd.processingFee : undefined,
                     }));
                     setShowDeliveryBackModal(false);
                   }}
@@ -5456,7 +5473,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             </button>
             <h3 className="font-bold text-base text-gray-900">Edit Delivery Fee</h3>
             <p className="text-xs text-gray-600">
-              Set or adjust the delivery fee for this order. Current fee: ৳{order.deliveryFee}.
+              Set or adjust the delivery fee for this order. Current fee: ৳{resolvedDeliveryFee}.
             </p>
             <form onSubmit={handleSaveDeliveryFee} className="space-y-3">
               <div>
@@ -5695,10 +5712,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                     {(() => {
                       if (order.isFreeDelivery) return '৳0 (Reward Claimed)';
                       const maxLim = fallbackStore.pricingSettings.feeCalculatorMaxLimit ?? 70;
-                      const calcFee = Math.max(order.deliveryFee || 0, computedDeliverySubtotal);
-                      const procFee = ((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing.processingFee > 0) ? estdPricing.processingFee : (order.processingFee || 0);
-                      const retFee = estdPricing.returnFee > 0 ? estdPricing.returnFee : 0;
-                      const totalDeliveryFee = calcFee + procFee + retFee;
+                      const calcFee = resolvedDeliveryFee;
+                      const totalDeliveryFee = calcFee + effectiveProcFee + effectiveRetFee;
                       const isPending = maxLim > 0 && totalDeliveryFee > maxLim && !order.exceededFeeConfirmed;
                       return isPending ? 'N/A' : `৳${calcFee}`;
                     })()}

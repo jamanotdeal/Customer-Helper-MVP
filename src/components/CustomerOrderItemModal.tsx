@@ -13,17 +13,9 @@ import {
   MessageSquare,
   MapPin,
   ShoppingBag,
-  Tag,
-  DollarSign,
-  AlertCircle,
-  Package,
-  CheckCircle2,
   UserCheck,
-  Building2,
   Clock,
   Sparkles,
-  ExternalLink,
-  ImageIcon,
 } from 'lucide-react';
 import { formatItemQuantityUnit } from '@/lib/itemUtils';
 
@@ -218,7 +210,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
 
     if (item.price !== undefined && !isNaN(Number(item.price)) && Number(item.price) > 0) {
       resolvedPrice = Number(item.price);
-      priceLabel = 'তালিকাভুক্ত মূল্য (Catalog Price)';
+      priceLabel = 'তালিকাভুক্ত মূল্য';
     }
 
     if (connectedShopOrder) {
@@ -230,14 +222,14 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
         });
         if (found && found.price !== undefined && !isNaN(Number(found.price))) {
           resolvedPrice = Number(found.price);
-          priceLabel = 'দোকান ও হেল্পার কর্তৃক নির্ধারিত মূল্য (Store Verified Price)';
+          priceLabel = 'দোকান নির্ধারিত মূল্য';
         }
       } else if (connectedShopOrder.price !== undefined && !isNaN(Number(connectedShopOrder.price))) {
         // If single item shop order
         const partsCount = (connectedShopOrder.requestText || '').split(/\r?\n/).filter(Boolean).length;
         if (partsCount <= 1) {
           resolvedPrice = Number(connectedShopOrder.price);
-          priceLabel = 'দোকান মূল্য (Store Cost)';
+          priceLabel = 'দোকান মূল্য';
         }
       }
     }
@@ -246,7 +238,6 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
     let storeName = '';
     let storeType: string | undefined = undefined;
     let storeAddress: string | undefined = undefined;
-    let isMyself = false;
 
     interface PhoneItem {
       label: string;
@@ -261,15 +252,14 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
     if (connectedShopOrder) {
       if (connectedShopOrder.shopId === 'myself') {
         const isListed = !!(connectedShopOrder.isListedStore || connectedShopOrder.matchedShopId || activeShop);
-        isMyself = !isListed;
-        storeName = activeShop?.name || connectedShopOrder.sellerName || item.storeName || item.buyFrom || 'সরাসরি ক্রয় / নিজস্ব কেনাকাটা';
+        storeName = activeShop?.name || connectedShopOrder.sellerName || item.storeName || item.buyFrom || 'সরাসরি ক্রয়';
         if (activeShop) {
           storeType = activeShop.type || activeShop.category;
           storeAddress = activeShop.location?.address || activeShop.location?.details;
         }
         if (connectedShopOrder.sellerPhone || activeShop?.whatsapp) {
           phones.push({
-            label: isListed ? 'তালিকাভুক্ত দোকান (Listed Store)' : 'বিক্রেতা / দোকান',
+            label: isListed ? 'দোকান' : 'বিক্রেতা',
             number: connectedShopOrder.sellerPhone || activeShop?.whatsapp || '',
             personName: connectedShopOrder.sellerName || activeShop?.contactPerson,
           });
@@ -281,14 +271,14 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
 
         if (activeShop?.whatsapp) {
           phones.push({
-            label: 'দোকানের প্রধান নম্বর (WhatsApp)',
+            label: 'দোকান',
             number: activeShop.whatsapp,
             personName: activeShop.contactPerson,
           });
         }
         if (activeShop?.managerWhatsapp && activeShop.managerWhatsapp !== activeShop.whatsapp) {
           phones.push({
-            label: 'ম্যানেজার (Manager)',
+            label: 'ম্যানেজার',
             number: activeShop.managerWhatsapp,
             personName: activeShop.managerName,
             isManager: true,
@@ -296,7 +286,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
         }
         if (connectedShopOrder.sellerPhone && !phones.some((p) => p.number === connectedShopOrder.sellerPhone)) {
           phones.push({
-            label: 'বিক্রেতা / দোকান',
+            label: 'বিক্রেতা',
             number: connectedShopOrder.sellerPhone,
             personName: connectedShopOrder.sellerName,
           });
@@ -311,14 +301,14 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
       storeAddress = activeShop.location?.address || activeShop.location?.details;
       if (activeShop.whatsapp) {
         phones.push({
-          label: 'দোকানের প্রধান নম্বর (WhatsApp)',
+          label: 'দোকান',
           number: activeShop.whatsapp,
           personName: activeShop.contactPerson,
         });
       }
       if (activeShop.managerWhatsapp && activeShop.managerWhatsapp !== activeShop.whatsapp) {
         phones.push({
-          label: 'ম্যানেজার (Manager)',
+          label: 'ম্যানেজার',
           number: activeShop.managerWhatsapp,
           personName: activeShop.managerName,
           isManager: true,
@@ -341,14 +331,14 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
         storeAddress = matchShop.location?.address || matchShop.location?.details;
         if (matchShop.whatsapp) {
           phones.push({
-            label: 'দোকানের প্রধান নম্বর (WhatsApp)',
+            label: 'দোকান',
             number: matchShop.whatsapp,
             personName: matchShop.contactPerson,
           });
         }
         if (matchShop.managerWhatsapp && matchShop.managerWhatsapp !== matchShop.whatsapp) {
           phones.push({
-            label: 'ম্যানেজার (Manager)',
+            label: 'ম্যানেজার',
             number: matchShop.managerWhatsapp,
             personName: matchShop.managerName,
             isManager: true,
@@ -364,7 +354,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
 
     // Fallback if none found
     if (!storeName) {
-      storeName = 'দোকান এখনো নির্দিষ্ট করা হয়নি';
+      storeName = 'দোকান এখনো নির্দিষ্ট নয়';
     }
 
     // Parse numeric quantity & unit if available
@@ -390,7 +380,6 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
       storeName,
       storeType,
       storeAddress,
-      isMyself,
       phones,
       quantityNum,
     };
@@ -418,255 +407,149 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden relative max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200"
+        className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden relative max-h-[85vh] flex flex-col animate-in zoom-in-95 duration-200"
         role="dialog"
         aria-modal="true"
         aria-labelledby="item-modal-title"
       >
         {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-gray-100 flex items-center justify-between bg-gradient-to-r from-emerald-50/70 via-white to-purple-50/50">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-600/20 shrink-0">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h3 id="item-modal-title" className="text-base font-extrabold text-gray-900 leading-tight truncate">
-                আইটেমের বিস্তারিত
-              </h3>
-              <p className="text-[11px] font-semibold text-gray-500">
-                অর্ডার #{order.id.slice(-6).toUpperCase()}
-              </p>
-            </div>
+        <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between bg-gray-50/70">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShoppingBag className="w-4 h-4 text-emerald-600 shrink-0" />
+            <h3 id="item-modal-title" className="text-sm font-extrabold text-gray-900 truncate">
+              আইটেমের বিস্তারিত
+            </h3>
+            <span className="text-[10px] font-bold text-gray-500 bg-white border border-gray-200 px-1.5 py-0.5 rounded-md shrink-0">
+              #{order.id.slice(-6).toUpperCase()}
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors shrink-0"
+            className="w-7 h-7 rounded-full bg-gray-200/70 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors shrink-0"
             aria-label="Close modal"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
-          {/* ── PRODUCT IMAGE SHOWCASE ── */}
-          {details?.resolvedPhotoUrl ? (
-            <div className="w-full h-52 rounded-2xl bg-gray-50 border border-gray-200/90 overflow-hidden relative shadow-inner flex items-center justify-center group">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={details.resolvedPhotoUrl}
-                alt={item.name}
-                className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-300"
-                loading="eager"
-              />
-              <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-xl bg-black/60 backdrop-blur-md text-[10px] text-white font-extrabold flex items-center gap-1 shadow-sm">
-                <Sparkles className="w-2.5 h-2.5 text-amber-300" />
-                <span>পণ্যের ছবি</span>
-              </div>
-            </div>
-          ) : (
-            <div className="w-full py-4 px-4 rounded-2xl bg-gray-50/80 border border-dashed border-gray-200 flex items-center justify-center gap-2 text-gray-400">
-              <Package className="w-5 h-5 text-gray-400" />
-              <span className="text-xs font-semibold">এই পণ্যের কোনো ছবি সংরক্ষিত নেই</span>
-            </div>
-          )}
-
-          {/* Item Name & Primary Badges */}
-          <div className="bg-gray-50/80 p-4 rounded-2xl border border-gray-200/80 space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1 flex-1 min-w-0">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400">
-                  পণ্যের নাম (Item Name)
-                </span>
-                <h4 className="text-base sm:text-lg font-black text-gray-900 leading-snug break-words">
-                  {item.name}
-                </h4>
-              </div>
-
-              {/* Quantity Pill */}
-              {item.qty && (
-                <span className="shrink-0 text-xs font-black bg-emerald-100 text-emerald-800 border border-emerald-200 px-2.5 py-1 rounded-xl shadow-2xs">
-                  {item.qty}
-                </span>
-              )}
-            </div>
-
-            {/* Badges */}
-            <div className="flex items-center gap-2 flex-wrap pt-1">
-              {item.isCustom ? (
-                <span className="text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-200/80 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5 text-amber-600" />
-                  কাস্টম পণ্য (Custom Request)
-                </span>
-              ) : (
-                <span className="text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200/80 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                  <Tag className="w-2.5 h-2.5 text-blue-500" />
-                  রেগুলার আইটেম
-                </span>
-              )}
-
-              {item.unit && (
-                <span className="text-[10px] font-bold text-gray-600 bg-white border border-gray-200 px-2 py-0.5 rounded-lg">
-                  একক: {item.unit}
-                </span>
-              )}
-            </div>
-
-            {/* Buy From Note if specified */}
-            {item.buyFrom && (
-              <div className="pt-2 border-t border-gray-200/60 text-xs text-gray-600">
-                <span className="font-bold text-gray-700">কোথা থেকে কিনতে হবে:</span>{' '}
-                <span className="italic">{item.buyFrom}</span>
+        <div className="p-3.5 sm:p-4 overflow-y-auto space-y-2.5 flex-1">
+          {/* ── 1. ITEM SUMMARY (PHOTO + NAME + QTY) ── */}
+          <div className="flex items-start gap-3">
+            {details?.resolvedPhotoUrl && (
+              <div className="w-14 h-14 rounded-xl bg-gray-50 border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={details.resolvedPhotoUrl}
+                  alt={item.name}
+                  className="w-full h-full object-contain p-1"
+                  loading="eager"
+                />
               </div>
             )}
-          </div>
 
-          {/* ── 1. PRODUCT COST CARD ── */}
-          <div className="bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-4 rounded-2xl shadow-md relative overflow-hidden">
-            <div className="relative z-10 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-100 flex items-center gap-1">
-                  <DollarSign className="w-3.5 h-3.5" />
-                  পণ্যের দাম (Product Cost)
-                </span>
-                {details?.resolvedPrice !== undefined && (
-                  <span className="text-[10px] bg-white/20 backdrop-blur-xs px-2 py-0.5 rounded-full font-bold">
-                    নির্ধারিত
+            <div className="flex-1 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <h4 className="text-sm sm:text-base font-black text-gray-900 leading-snug break-words">
+                  {item.name}
+                </h4>
+                {(item.qty || details?.unitDisplay) && (
+                  <span className="shrink-0 text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                    {item.qty || details?.unitDisplay}
                   </span>
                 )}
               </div>
 
-              {details?.resolvedPrice !== undefined && details.totalPrice !== undefined ? (
-                <div className="pt-1 space-y-2">
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-black font-mono tracking-tight">
-                      ৳{details.totalPrice}
+              {(item.isCustom || item.buyFrom) && (
+                <div className="flex items-center gap-2 flex-wrap mt-1">
+                  {item.isCustom && (
+                    <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-md inline-flex items-center gap-1">
+                      <Sparkles className="w-2.5 h-2.5 text-amber-600" />
+                      কাস্টম
                     </span>
-                    <span className="text-xs bg-white/20 backdrop-blur-xs px-2.5 py-1 rounded-xl font-bold font-mono text-white shadow-2xs">
-                      {details.unitDisplay} × ৳{details.resolvedPrice} = ৳{details.totalPrice}
+                  )}
+                  {item.buyFrom && (
+                    <span className="text-[11px] text-gray-500 truncate">
+                      কেনার স্থান: <span className="font-medium text-gray-700">{item.buyFrom}</span>
                     </span>
-                  </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
 
-                  {/* Explicit breakdown table / row */}
-                  <div className="bg-black/10 backdrop-blur-xs p-2.5 rounded-xl text-xs grid grid-cols-3 gap-2 border border-white/10 font-mono text-center">
-                    <div className="bg-white/10 rounded-lg p-1.5">
-                      <span className="text-[10px] text-emerald-100 block font-sans">একক মূল্য (Price)</span>
-                      <strong className="text-white text-xs">৳{details.resolvedPrice}</strong>
-                    </div>
-                    <div className="bg-white/10 rounded-lg p-1.5">
-                      <span className="text-[10px] text-emerald-100 block font-sans">পরিমাণ (Unit)</span>
-                      <strong className="text-white text-xs">{details.unitDisplay}</strong>
-                    </div>
-                    <div className="bg-white/10 rounded-lg p-1.5 border border-white/20">
-                      <span className="text-[10px] text-emerald-100 block font-sans">মোট (Total)</span>
-                      <strong className="text-white text-xs font-black">৳{details.totalPrice}</strong>
-                    </div>
-                  </div>
+          {/* ── 2. PRODUCT COST ── */}
+          {details?.resolvedPrice !== undefined && details.totalPrice !== undefined ? (
+            <div className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-3 shadow-sm">
+              <div className="min-w-0">
+                <p className="text-xs font-bold font-mono text-emerald-50">
+                  {details.unitDisplay} × ৳{details.resolvedPrice}
+                </p>
+                {details.priceLabel && (
+                  <p className="text-[10px] text-emerald-100/90 font-medium truncate">
+                    {details.priceLabel}
+                  </p>
+                )}
+              </div>
+              <span className="text-xl font-black font-mono tracking-tight shrink-0">
+                ৳{details.totalPrice}
+              </span>
+            </div>
+          ) : (
+            <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center gap-2 text-xs text-amber-900">
+              <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span className="font-semibold">মূল্য অপেক্ষমাণ — হেল্পার ক্রয়ের সময় যুক্ত করবেন</span>
+            </div>
+          )}
 
-                  {details.priceLabel && (
-                    <p className="text-[10px] text-emerald-100/90 font-medium">
-                      {details.priceLabel}
+          {/* ── 3. STORE & CONTACT ── */}
+          <div className="bg-gray-50/80 p-3 rounded-xl border border-gray-200/80 space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2 min-w-0">
+                <Store className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h5 className="font-extrabold text-xs sm:text-sm text-gray-900 leading-snug break-words">
+                      {details?.storeName}
+                    </h5>
+                    {details?.storeType && (
+                      <span className="text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded">
+                        {details.storeType}
+                      </span>
+                    )}
+                  </div>
+                  {details?.storeAddress && (
+                    <p className="flex items-start gap-1 text-[11px] text-gray-500 mt-0.5">
+                      <MapPin className="w-3 h-3 text-gray-400 shrink-0 mt-0.5" />
+                      <span className="leading-snug break-words">{details.storeAddress}</span>
                     </p>
                   )}
                 </div>
-              ) : (
-                <div className="pt-2 pb-1 space-y-1">
-                  <div className="flex items-center gap-1.5 text-amber-200 font-bold text-sm">
-                    <Clock className="w-4 h-4" />
-                    <span>মূল্য অপেক্ষমাণ (Pending)</span>
-                  </div>
-                  <p className="text-[11px] text-white/90 leading-relaxed">
-                    হেল্পার দোকানে গিয়ে ক্রয় করার সময় এই পণ্যের সঠিক মূল্য যুক্ত করবেন।
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Decorative background circle */}
-            <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-white/10 rounded-full blur-xl pointer-events-none" />
-          </div>
-
-          {/* ── 2. STORE NAME & LOCATION ── */}
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <Store className="w-3.5 h-3.5 text-purple-600" />
-                দোকানের নাম (Store Name)
-              </span>
-              {details?.storeType && (
-                <span className="text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-md">
-                  {details.storeType}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                <Building2 className="w-5 h-5" />
               </div>
-              <div className="min-w-0 flex-1">
-                <h5 className="font-extrabold text-sm sm:text-base text-gray-900 leading-snug break-words">
-                  {details?.storeName}
-                </h5>
-                {details?.isMyself && (
-                  <p className="text-[11px] text-purple-800 font-medium mt-0.5">
-                    সরাসরি বাজার / নিজস্ব কেনাকাটা
-                  </p>
-                )}
-                {details?.storeAddress && (
-                  <div className="flex items-start gap-1.5 text-xs text-gray-500 mt-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0 mt-0.5" />
-                    <span className="leading-snug break-words">{details.storeAddress}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* ── 3. STORE CONTACT NUMBERS ── */}
-          <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-2xs space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-gray-400 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                যোগাযোগের নম্বর (Contact Numbers)
-              </span>
-              {details?.phones && details.phones.length > 0 && (
-                <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                  {details.phones.length}টি নম্বর
-                </span>
-              )}
             </div>
 
             {details?.phones && details.phones.length > 0 ? (
-              <div className="space-y-2.5">
+              <div className="pt-2 border-t border-gray-200/70 space-y-1.5">
                 {details.phones.map((p, idx) => (
                   <div
                     key={idx}
-                    className="p-3 rounded-xl bg-gray-50 border border-gray-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                    className="flex items-center justify-between gap-2"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11px] font-extrabold text-gray-700">
-                          {p.label}
-                        </span>
-                        {p.personName && (
-                          <span className="text-[11px] text-gray-500 font-medium truncate">
-                            • {p.personName}
-                          </span>
-                        )}
-                      </div>
-                      <p className="font-mono font-black text-sm text-gray-900 mt-0.5">
+                      <p className="text-[10px] font-bold text-gray-500 truncate">
+                        {p.label}{p.personName ? ` • ${p.personName}` : ''}
+                      </p>
+                      <p className="font-mono font-bold text-xs text-gray-900">
                         {p.number}
                       </p>
                     </div>
 
-                    {/* Action buttons: Call & WhatsApp */}
                     <div className="flex items-center gap-1.5 shrink-0">
                       <a
                         href={`tel:${cleanPhoneForTel(p.number)}`}
-                        className="flex-1 sm:flex-initial px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 transition-all active:scale-95"
                         title="সরাসরি কল করুন"
                       >
                         <Phone className="w-3 h-3 shrink-0" />
@@ -676,50 +559,37 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
                         href={`https://wa.me/${cleanPhoneForWa(p.number)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="flex-1 sm:flex-initial px-3 py-1.5 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-sm transition-all active:scale-95"
+                        className="px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#1ebe5d] text-white font-bold text-[11px] flex items-center gap-1 transition-all active:scale-95"
                         title="WhatsApp এ বার্তা পাঠান"
                       >
                         <MessageSquare className="w-3 h-3 shrink-0" />
-                        <span>WhatsApp</span>
+                        <span>WA</span>
                       </a>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200/80 text-xs text-amber-900 space-y-1">
-                <div className="flex items-center gap-1.5 font-bold">
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>দোকানের সরাসরি নম্বর উপলব্ধ নেই</span>
-                </div>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
-                  পণ্য সংগ্রহ বা যেকোনো বিষয়ে জানতে নিচের বাটনে আপনার অর্ডারের হেল্পারের সাথে যোগাযোগ করতে পারেন।
-                </p>
-              </div>
+              <p className="text-[11px] text-gray-500 pt-1.5 border-t border-gray-200/70">
+                দোকানের সরাসরি যোগাযোগ নম্বর নেই
+              </p>
             )}
           </div>
 
-          {/* ── 4. HELPER CONTACT (CONVENIENT SHORTCUT) ── */}
+          {/* ── 4. HELPER CONTACT ── */}
           {order.helperPhone && (
-            <div className="p-3 rounded-2xl bg-emerald-50/60 border border-emerald-100 flex items-center justify-between gap-3 text-xs">
+            <div className="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs">
-                  <UserCheck className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-bold text-emerald-800 uppercase tracking-wider block">
-                    অর্ডারের হেল্পার
-                  </span>
-                  <p className="font-extrabold text-gray-900 truncate">
-                    {order.helperName || 'হেল্পার'}
-                  </p>
-                </div>
+                <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                <p className="font-bold text-gray-900 truncate">
+                  হেল্পার: {order.helperName || 'হেল্পার'}
+                </p>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <a
                   href={`tel:${cleanPhoneForTel(order.helperPhone)}`}
-                  className="p-2 rounded-xl bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition-all shadow-2xs active:scale-95 flex items-center justify-center"
+                  className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition-all active:scale-95 flex items-center justify-center"
                   title="হেল্পারকে কল করুন"
                 >
                   <Phone className="w-3.5 h-3.5" />
@@ -728,7 +598,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
                   href={`https://wa.me/${cleanPhoneForWa(order.helperPhone)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="p-2 rounded-xl bg-[#25D366] text-white hover:bg-[#1ebe5d] transition-all shadow-2xs active:scale-95 flex items-center justify-center"
+                  className="p-1.5 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5d] transition-all active:scale-95 flex items-center justify-center"
                   title="হেল্পারকে WhatsApp করুন"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
@@ -736,17 +606,6 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
               </div>
             </div>
           )}
-        </div>
-
-        {/* Modal Footer */}
-        <div className="p-3 sm:p-4 border-t border-gray-100 bg-gray-50 flex items-center justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-extrabold text-xs transition-colors"
-          >
-            বন্ধ করুন (Close)
-          </button>
         </div>
       </div>
     </div>,
