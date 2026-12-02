@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { UserProfile, ActiveMode, HelperApplication, StoreApplication } from '@/types';
 import { auth, googleProvider, fallbackStore, initFcmMessaging, removeFcmToken, saveFcmToken, requestBrowserNotificationPermission, loadCustomerSavedAddresses, loadCustomerSavedPickupData } from '@/lib/firebase';
+import { clearHistory as clearAdminHistory } from '@/lib/adminHistoryCache';
 import {
   signInWithPopup,
   signInWithRedirect,
@@ -660,6 +661,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         fallbackStore.currentUserId = null;
         fallbackStore.resetHelperDisplayNameSession();
         fallbackStore.teardownListeners(); // Clean up all listeners on logout
+        clearAdminHistory().catch(() => {});
       }
       authReady = true;
       maybeFinishLoading();
@@ -1198,6 +1200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     fallbackStore.currentUserId = null;
     fallbackStore.resetHelperDisplayNameSession();
     fallbackStore.teardownListeners(); // Stop all Firestore listeners & clean memory/caches on logout
+    clearAdminHistory().catch(() => {});
     setActiveModeState('customer');
   };
 

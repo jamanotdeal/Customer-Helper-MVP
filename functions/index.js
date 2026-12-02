@@ -37,7 +37,7 @@
  */
 
 const crypto = require('node:crypto');
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore, FieldValue } = require('firebase-admin/firestore');
@@ -946,9 +946,48 @@ exports.pushOnNotificationCreate = onDocumentCreated(
   }
 );
 
+// ── Change log for the admin's saved order history ──────────────────────────
+//
+// The admin's wallet and revenue views are summed over every order and shop
+// order (getHelperWallets, computeShopMetrics), and downloading both in full on
+// each visit cost ~7,500 reads (204K on 2026-12-01). The admin device now keeps
+// its copy and asks only for what changed since its last visit.
+//
+// That needs every change recorded, and the app can't promise it: many writes
+// don't touch `updatedAt`, it comes from the phone's clock, old app versions
+// stay in the field, and a hard delete leaves nothing to query. So each write,
+// from anywhere, is logged here on the server:
+//
+//   syncLog/{collection}/docs/{id}  →  { syncAt: <server time of the latest write> }
+//
+// The admin reads the entries newer than its last visit and fetches those
+// documents; one that no longer exists was deleted. The order itself is never
+// written here: a stamp on it would reach every listener on that order a second
+// time, and could collide with a helper's accept transaction.
+
+function syncLogPath(collectionName, id) {
+  return `syncLog/${collectionName}/docs/${id}`;
+}
+
+async function logChange(event, collectionName, db = getFirestore()) {
+  await db.doc(syncLogPath(collectionName, event.params.docId)).set({ syncAt: FieldValue.serverTimestamp() });
+}
+
+exports.syncLogOrders = onDocumentWritten(
+  { document: 'orders/{docId}', region: REGION, retry: true },
+  (event) => logChange(event, 'orders')
+);
+
+exports.syncLogShopOrders = onDocumentWritten(
+  { document: 'shopOrders/{docId}', region: REGION, retry: true },
+  (event) => logChange(event, 'shopOrders')
+);
+
 // Exported for the offline test harness only; nothing in the deployed function
 // reads this. See functions/test/logic.test.js.
 exports._internals = {
+  syncLogPath,
+  logChange,
   tokensOf,
   tokenHash,
   isOrderOpen,

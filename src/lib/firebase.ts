@@ -31,6 +31,7 @@ import {
 import type { Query, QuerySnapshot, QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 // Reads go through the meter (see firestoreMetered.ts) so their cost can be attributed.
 import { onSnapshot, getDocs, getDoc, getDocFromServer, startReadStatsUpload, countEvent } from './firestoreMetered';
+import { loadHistory, saveHistory, stampOf, compareStamps, type Stamp, type SavedHistory } from './adminHistoryCache';
 import {
   getMessaging,
   getToken,
@@ -83,6 +84,9 @@ import {
   normalizeHelperLabel,
   setCachedHelperLabel,
 } from './helperLabel';
+
+/** How old the admin's saved order history may get before it is read in full again. */
+const ADMIN_HISTORY_FULL_READ_MS = 24 * 60 * 60 * 1000;
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDSN_Q5PTgnL7nTm0Ni1yktCculx6jlRYY',
@@ -3722,7 +3726,7 @@ class FallbackStore {
    */
   private async _loadAllShopOrdersForAdmin(): Promise<void> {
     const role = this._listenersRole;
-    const docs = await this._scanCollection('shopOrders');
+    const docs = await this._syncedScan('shopOrders');
     if (this._listenersRole !== role) return;
     const map = new Map<string, ShopOrder>();
     docs.forEach((d) => {
@@ -3875,6 +3879,93 @@ class FallbackStore {
     }
   }
 
+  /** The change-log entries of `path` newer than `after`, oldest first, a page at a time. */
+  private async _readSyncLogSince(path: string, after: Stamp, pageSize = 500): Promise<QueryDocumentSnapshot<DocumentData>[]> {
+    const out: QueryDocumentSnapshot<DocumentData>[] = [];
+    const log = collection(db, 'syncLog', path, 'docs');
+    const base = query(log, where('syncAt', '>', new Timestamp(after.s, after.n)), orderBy('syncAt'));
+    let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+    for (; ;) {
+      const snap: QuerySnapshot<DocumentData> = await getDocs(
+        cursor ? query(base, startAfter(cursor), limit(pageSize)) : query(base, limit(pageSize))
+      );
+      out.push(...snap.docs);
+      if (snap.docs.length < pageSize) return out;
+      cursor = snap.docs[snap.docs.length - 1];
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
+  /** The newest change-log entry of `path`, or null while the log is empty. */
+  private async _newestSyncLogStamp(path: string): Promise<Stamp | null> {
+    const snap = await getDocs(query(collection(db, 'syncLog', path, 'docs'), orderBy('syncAt', 'desc'), limit(1)));
+    return snap.empty ? null : stampOf(snap.docs[0].get('syncAt'));
+  }
+
+  /**
+   * Admin: every order or shop order, from the copy saved on this device plus
+   * what changed on the server since. The functions syncLogOrders /
+   * syncLogShopOrders note each write, delete included, at
+   * syncLog/{path}/docs/{id} with the server's time; this reads the entries
+   * newer than the copy and fetches just those documents (one missing from
+   * the server was deleted). Reading both collections in full on every visit
+   * cost ~7,500 reads (204K on 2026-12-01).
+   *
+   * The whole collection is still read on the first visit, once a day after
+   * that (a net under anything the log could ever miss), and whenever the
+   * saved copy is missing, another account's, or unusable.
+   */
+  private async _syncedScan(path: 'orders' | 'shopOrders'): Promise<{ id: string; data: () => DocumentData }[]> {
+    const uid = this.currentUserId;
+    const asDocs = (docs: SavedHistory['docs']) => Object.entries(docs).map(([id, data]) => ({ id, data: () => data }));
+
+    const saved = uid ? await loadHistory(path, uid) : null;
+    if (saved && saved.cursor && Date.now() - saved.fullAt < ADMIN_HISTORY_FULL_READ_MS) {
+      try {
+        const entries = await this._readSyncLogSince(path, saved.cursor);
+        let cursor: Stamp | null = saved.cursor;
+        entries.forEach((e) => {
+          const at = stampOf(e.get('syncAt'));
+          if (compareStamps(at, cursor) > 0) cursor = at;
+        });
+        const ids = Array.from(new Set(entries.map((e) => e.id)));
+        const docs = saved.docs;
+        for (let i = 0; i < ids.length; i += 30) {
+          const chunk = ids.slice(i, i + 30);
+          const snap = await getDocs(query(collection(db, path), where(documentId(), 'in', chunk)));
+          const found = new Set<string>();
+          snap.docs.forEach((d) => {
+            found.add(d.id);
+            docs[d.id] = d.data();
+          });
+          chunk.forEach((id) => {
+            if (!found.has(id)) delete docs[id];
+          });
+        }
+        if (this.currentUserId === uid) {
+          await saveHistory(path, { ...saved, cursor, docs });
+        }
+        return asDocs(docs);
+      } catch (err) {
+        console.warn(`[Firestore] Saved ${path} history could not be brought up to date; reading it all:`, err);
+      }
+    }
+
+    // The newest log entry is taken before the full read, so anything written
+    // while it runs is logged later than it and comes in with the next visit's
+    // changes, even if the full read already missed it.
+    const cursor = await this._newestSyncLogStamp(path).catch(() => null);
+    const snaps = await this._scanCollection(path);
+    const docs: SavedHistory['docs'] = {};
+    snaps.forEach((d) => {
+      docs[d.id] = d.data();
+    });
+    if (uid && this.currentUserId === uid) {
+      await saveHistory(path, { uid, cursor, fullAt: Date.now(), docs });
+    }
+    return asDocs(docs);
+  }
+
   /**
    * Admin: every order on the platform, for the lifetime totals, the helper
    * table and the revenue/growth reports. Runs in the background once per
@@ -3890,7 +3981,7 @@ class FallbackStore {
       this.notify();
       const startedAt = new Date().toISOString();
       try {
-        const docs = await this._scanCollection('orders');
+        const docs = await this._syncedScan('orders');
         // Superseded while reading — a forced reload, or the admin left admin
         // mode (teardownListeners). Its orders must not land in another role.
         if (this._orderHistoryPromise !== promise) return;
