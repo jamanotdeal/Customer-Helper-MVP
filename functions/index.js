@@ -983,6 +983,13 @@ exports.syncLogShopOrders = onDocumentWritten(
   (event) => logChange(event, 'shopOrders')
 );
 
+// The customer app keeps the catalogue the same way (_startProductsSync), and
+// follows this log live instead of listening to every product.
+exports.syncLogStoreProducts = onDocumentWritten(
+  { document: 'store_products/{docId}', region: REGION, retry: true },
+  (event) => logChange(event, 'store_products')
+);
+
 // Exported for the offline test harness only; nothing in the deployed function
 // reads this. See functions/test/logic.test.js.
 exports._internals = {

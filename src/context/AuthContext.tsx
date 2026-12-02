@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { UserProfile, ActiveMode, HelperApplication, StoreApplication } from '@/types';
 import { auth, googleProvider, fallbackStore, initFcmMessaging, removeFcmToken, saveFcmToken, requestBrowserNotificationPermission, loadCustomerSavedAddresses, loadCustomerSavedPickupData } from '@/lib/firebase';
-import { clearHistory as clearAdminHistory } from '@/lib/adminHistoryCache';
+import { clearHistory as clearAdminHistory } from '@/lib/syncedCache';
 import {
   signInWithPopup,
   signInWithRedirect,
