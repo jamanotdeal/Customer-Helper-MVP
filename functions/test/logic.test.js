@@ -446,5 +446,24 @@ console.log('recipient resolution');
     assert.deepStrictEqual([...out.values()], ['sent', 'sent']);
   });
 
+  // ── change log (syncLogOrders / syncLogShopOrders) ──────────────────────
+  const { FieldValue: FV } = require('firebase-admin/firestore');
+  const { logChange, syncLogPath } = require('../index.js')._internals;
+
+  await testAsync('every write is logged under its collection with server time', async () => {
+    const calls = [];
+    const db = { doc: (path) => ({ set: async (v) => calls.push([path, v]) }) };
+    await logChange({ params: { docId: 'o1' } }, 'orders', db);
+    await logChange({ params: { docId: 's9' } }, 'shopOrders', db);
+    assert.deepStrictEqual(calls.map((c) => c[0]), ['syncLog/orders/docs/o1', 'syncLog/shopOrders/docs/s9']);
+    assert.ok(calls.every((c) => Object.keys(c[1]).join() === 'syncAt' && c[1].syncAt.isEqual(FV.serverTimestamp())));
+    assert.strictEqual(syncLogPath('orders', 'x'), 'syncLog/orders/docs/x');
+  });
+
+  await testAsync('a failed log write is thrown, so the event is retried', async () => {
+    const db = { doc: () => ({ set: async () => { throw new Error('unavailable'); } }) };
+    await assert.rejects(() => logChange({ params: { docId: 'o1' } }, 'orders', db));
+  });
+
   console.log('\n' + passed + ' passed');
 })();
