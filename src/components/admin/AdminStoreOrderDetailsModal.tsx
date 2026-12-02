@@ -5,6 +5,7 @@ import { ShopOrder, ShopOrderStatus, ShopOrderItemPrice, Shop } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { useModal } from '../CustomModal';
 import { useAuth } from '@/context/AuthContext';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import { getElapsedTime } from '@/lib/timeUtils';
 import {
   X,
@@ -54,6 +55,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
 }) => {
   const { showAlert, showConfirm } = useModal();
   const { user: currentUser } = useAuth();
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
 
   const [shopOrder, setShopOrder] = useState<ShopOrder | undefined>(() =>
     fallbackStore.shopOrders.get(shopOrderId)
@@ -299,7 +301,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
             <div class="meta-item"><div class="meta-label">Store Order ID</div><div class="meta-val">#${shopOrder.id}</div></div>
             <div class="meta-item"><div class="meta-label">Customer Order ID</div><div class="meta-val">#${shopOrder.parentOrderId}</div></div>
             <div class="meta-item"><div class="meta-label">Store / Shop</div><div class="meta-val">${selectedShop?.name || shopOrder.shopName} (${selectedShop?.whatsapp || 'N/A'})</div></div>
-            <div class="meta-item"><div class="meta-label">Helper / Rider</div><div class="meta-val">${shopOrder.helperName} (${helperPhone || 'N/A'})</div></div>
+            <div class="meta-item"><div class="meta-label">${helperLabel} / Rider</div><div class="meta-val">${shopOrder.helperName} (${helperPhone || 'N/A'})</div></div>
             <div class="meta-item"><div class="meta-label">Status</div><div class="meta-val"><span class="badge">${currentStatus}</span></div></div>
             <div class="meta-item"><div class="meta-label">Created At</div><div class="meta-val">${new Date(shopOrder.createdAt).toLocaleString()}</div></div>
           </div>
@@ -495,7 +497,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
               <div>
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
-                    <Bike className="w-3.5 h-3.5" /> Assigned Helper
+                    <Bike className="w-3.5 h-3.5" /> Assigned {helperLabel}
                   </span>
                   {helperUser?.helperType && (
                     <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-100">
@@ -505,7 +507,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
                 </div>
 
                 <div className="mt-2 space-y-1">
-                  <p className="font-extrabold text-sm text-gray-900">{shopOrder.helperName || 'Helper'}</p>
+                  <p className="font-extrabold text-sm text-gray-900">{shopOrder.helperName || helperLabel}</p>
                   <p className="text-xs font-mono font-bold text-gray-600">
                     {helperPhone ? helperPhone : <span className="text-gray-400 font-normal text-[11px]">No phone listed</span>}
                   </p>
@@ -518,7 +520,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
                     href={`tel:${helperPhone}`}
                     className="flex-1 py-1.5 px-2 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-800 font-extrabold text-[11px] transition-all flex items-center justify-center gap-1 border border-gray-200"
                   >
-                    <Phone className="w-3 h-3 text-gray-600" /> Call Helper
+                    <Phone className="w-3 h-3 text-gray-600" /> Call {helperLabel}
                   </a>
                   <a
                     href={`https://wa.me/880${helperPhone.replace(/^0/, '').replace(/[^0-9]/g, '')}`}
@@ -607,13 +609,13 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
               {/* Helper Request Items */}
               <div className="bg-white rounded-2xl p-4 border border-gray-200/90 shadow-2xs space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">
-                  Helper's Order Request / Items
+                  {helperLabel}&apos;s Order Request / Items
                 </label>
                 <textarea
                   rows={3}
                   value={requestText}
                   onChange={(e) => setRequestText(e.target.value)}
-                  placeholder="Items or notes typed by helper..."
+                  placeholder={`Items or notes typed by ${helperLower}...`}
                   className="w-full p-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-xs font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-purple-600 focus:bg-white resize-none"
                 />
               </div>
@@ -621,13 +623,13 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
               {/* Helper Instruction / Note */}
               <div className="bg-white rounded-2xl p-4 border border-gray-200/90 shadow-2xs space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block">
-                  Helper Special Instruction / Note
+                  {helperLabel} Special Instruction / Note
                 </label>
                 <textarea
                   rows={2}
                   value={helperNote}
                   onChange={(e) => setHelperNote(e.target.value)}
-                  placeholder="Special instructions or notes typed by helper..."
+                  placeholder={`Special instructions or notes typed by ${helperLower}...`}
                   className="w-full p-2.5 bg-amber-50/40 border border-amber-200/80 rounded-xl text-xs font-semibold text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-amber-500 resize-none"
                 />
               </div>
@@ -635,7 +637,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
               {/* Store Note to Helper */}
               <div className="bg-white rounded-2xl p-4 border border-gray-200/90 shadow-2xs space-y-2">
                 <label className="text-[10px] font-bold uppercase tracking-wider text-gray-500 block">
-                  Store Note to Helper
+                  Store Note to {helperLabel}
                 </label>
                 <textarea
                   rows={2}

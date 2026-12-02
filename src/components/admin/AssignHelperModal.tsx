@@ -21,6 +21,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AsyncButton } from '../ui/AsyncButton';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AssignHelperModalProps {
   order: Order;
@@ -48,6 +49,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
   onAssigned,
 }) => {
   const { showAlert } = useModal();
+  const { label: helperLabel, plural: helperPlural, lower: helperLower, lowerPlural: helperLowerPlural, bn: helperBn } = useHelperLabel();
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(false);
@@ -257,7 +259,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
 
       helpers.push({
         userId: uid,
-        name: app?.legalName || app?.userName || u?.displayName || 'Helper',
+        name: app?.legalName || app?.userName || u?.displayName || helperLabel,
         phone:
           app?.whatsapp ||
           u?.alternativePhone ||
@@ -330,7 +332,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
             status: updatedStatus,
             timestamp: new Date().toISOString(),
             actor: 'Admin',
-            note: `Assigned to helper ${helper.name}`,
+            note: `Assigned to ${helperLower} ${helper.name}`,
           },
         ],
       };
@@ -354,7 +356,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
     });
 
     showAlert(
-      'হেলপার অ্যাসাইন সম্পন্ন',
+      `${helperBn('')} অ্যাসাইন সম্পন্ন`,
       `অর্ডার #${order.id} সফলভাবে ${helper.name}-কে অ্যাসাইন করা হয়েছে।`,
       'success'
     );
@@ -375,7 +377,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h3 className="font-extrabold text-base leading-tight">
-                  {order.helperId ? 'Reassign Helper' : 'Assign Helper to Order'}
+                  {order.helperId ? `Reassign ${helperLabel}` : `Assign ${helperLabel} to Order`}
                 </h3>
               </div>
               <p className="text-xs text-purple-200 mt-0.5">
@@ -387,7 +389,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
             <button
               onClick={() => refreshData(true)}
               disabled={isRefreshing}
-              title="Refresh Helpers List"
+              title={`Refresh ${helperPlural} List`}
               className="p-2 rounded-2xl bg-purple-900 hover:bg-purple-800 text-purple-200 hover:text-white transition-all disabled:opacity-50"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -439,7 +441,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
             <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-3.5" />
             <input
               type="text"
-              placeholder="Search helper by name, phone, NID, zone..."
+              placeholder={`Search ${helperLower} by name, phone, NID, zone...`}
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -455,22 +457,22 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
           {loading ? (
             <div className="py-16 text-center text-gray-500 space-y-3">
               <Loader2 className="w-8 h-8 text-purple-600 animate-spin mx-auto" />
-              <p className="font-bold text-xs text-gray-600">Loading helper fleet...</p>
+              <p className="font-bold text-xs text-gray-600">Loading {helperLower} fleet...</p>
             </div>
           ) : paginatedHelpers.length === 0 ? (
             <div className="py-12 text-center text-gray-500 space-y-2">
               <User className="w-12 h-12 text-gray-300 mx-auto" />
               <p className="font-extrabold text-xs text-gray-700">
                 {searchQuery
-                  ? `No helpers matching "${searchQuery}"`
+                  ? `No ${helperLowerPlural} matching "${searchQuery}"`
                   : orderMatchingAreas.length > 0
-                  ? `No active helpers found in zone (${orderMatchingAreas.map((a) => a.name).join(', ')})`
-                  : 'No active helpers found.'}
+                  ? `No active ${helperLowerPlural} found in zone (${orderMatchingAreas.map((a) => a.name).join(', ')})`
+                  : `No active ${helperLowerPlural} found.`}
               </p>
               <p className="text-[11px] text-gray-400 max-w-sm mx-auto">
                 {orderMatchingAreas.length > 0
-                  ? 'Only unblocked helpers assigned to this zone (or serving all zones) are shown.'
-                  : 'Make sure helpers are approved in Helper Applications and are not blocked.'}
+                  ? `Only unblocked ${helperLowerPlural} assigned to this zone (or serving all zones) are shown.`
+                  : `Make sure ${helperLowerPlural} are approved in ${helperLabel} Applications and are not blocked.`}
               </p>
             </div>
           ) : (
@@ -546,7 +548,7 @@ export const AssignHelperModal: React.FC<AssignHelperModalProps> = ({
                         : 'bg-purple-900 hover:bg-purple-950 text-white shadow-md active:scale-95'
                     }`}
                   >
-                    <span>{isCurrentlyAssigned ? 'Assigned' : 'Assign Helper'}</span>
+                    <span>{isCurrentlyAssigned ? 'Assigned' : `Assign ${helperLabel}`}</span>
                   </AsyncButton>
                 </div>
               );

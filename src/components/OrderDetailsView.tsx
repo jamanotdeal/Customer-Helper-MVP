@@ -22,6 +22,7 @@ import { EditOrderDetailsModal } from './EditOrderDetailsModal';
 import { CustomerOrderItemModal } from './CustomerOrderItemModal';
 import { formatItemQuantityUnit, calculateOrderProductCost, getItemUnitPrice } from '@/lib/itemUtils';
 import { formatScheduledTime, removeScheduledOrder } from '@/utils/scheduledOrders';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 // ── Payment Brand Logos (Crisp, High-DPI Vectors) ──
 export const BkashLogo: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => (
@@ -83,6 +84,7 @@ interface OrderDetailsViewProps {
 
 export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onBack }) => {
   const { user } = useAuth();
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
 
   useEffect(() => {
     window.dispatchEvent(new CustomEvent('order-details-visibility', { detail: { delta: 1 } }));
@@ -422,7 +424,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
   const helperAppEntry = order.helperId
     ? Array.from(fallbackStore.helperApplications.values()).find((a) => a.userId === order.helperId && a.status === 'APPROVED')
     : null;
-  const helperName = helperInfo?.displayName || helperAppEntry?.legalName || order.helperName || 'Your Helper';
+  const helperName = helperInfo?.displayName || helperAppEntry?.legalName || order.helperName || `Your ${helperLabel}`;
   const helperPhone = helperInfo?.alternativePhone || helperInfo?.phoneNumber || helperAppEntry?.whatsapp || order.helperPhone || null;
 
   const getWhatsAppUrl = (phone: string) => {
@@ -446,20 +448,20 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
     {
       status: 'ACCEPTED',
       label: order.isBlockedUserOrder && isBlocked5MinsPassed
-        ? 'No Helper'
+        ? `No ${helperLabel}`
         : showAdminAccepted
           ? 'Admin Accepted'
-          : 'Helper Assigned',
+          : `${helperLabel} Assigned`,
       icon: order.isBlockedUserOrder && isBlocked5MinsPassed ? UserX : UserCheck,
       desc: order.isBlockedUserOrder && isBlocked5MinsPassed
-        ? 'No available Helper found'
+        ? `No available ${helperLabel} found`
         : showAdminAccepted
-          ? 'Admin finding helper for you...'
-          : 'Helper is heading to pickup',
+          ? `Admin finding ${helperLower} for you...`
+          : `${helperLabel} is heading to pickup`,
     },
     { status: 'PURCHASED_EXECUTED', label: 'Processing', icon: Package, desc: 'Items collected from shop' },
     { status: 'ON_THE_WAY', label: 'On The Way', icon: Truck, desc: 'Coming to your location' },
-    { status: 'ARRIVED', label: 'Arrived', icon: Navigation, desc: 'Helper is at your door' },
+    { status: 'ARRIVED', label: 'Arrived', icon: Navigation, desc: `${helperLabel} is at your door` },
     { status: 'DELIVERED', label: 'Delivered!', icon: CheckCircle2, desc: 'All done. Enjoy!' },
   ];
 
@@ -673,7 +675,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
       } else if (selectedPayMethod === 'Bank') {
         detailsSummary = `${helperBankName} | A/C: ${helperBankAccountNumber} (${helperBankAccountName})`;
       } else {
-        detailsSummary = `Direct / Contact: ${helperPhone || 'Helper'}`;
+        detailsSummary = `Direct / Contact: ${helperPhone || helperLabel}`;
       }
 
       const nowIso = new Date().toISOString();
@@ -954,9 +956,9 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                       <UserX className="w-4 h-4" />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-bold text-red-700 uppercase tracking-wider leading-none mb-1">Helper Search</p>
-                      <p className="font-extrabold text-xs text-red-900 leading-tight">No available Helper found</p>
-                      <p className="text-[10px] text-red-600 font-medium mt-0.5">আপনার এলাকায় এই মুহূর্তে কোনো হেল্পার পাওয়া যাচ্ছে না</p>
+                      <p className="text-[10px] font-bold text-red-700 uppercase tracking-wider leading-none mb-1">{helperLabel} Search</p>
+                      <p className="font-extrabold text-xs text-red-900 leading-tight">No available {helperLabel} found</p>
+                      <p className="text-[10px] text-red-600 font-medium mt-0.5">আপনার এলাকায় এই মুহূর্তে কোনো {helperLabel} পাওয়া যাচ্ছে না</p>
                     </div>
                     <span className="shrink-0 flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-500 text-white text-[10px] font-extrabold shadow-xs">
                       <AlertCircle className="w-3 h-3" />
@@ -987,7 +989,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                       )}
                       <div className="min-w-0">
                         <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider leading-none mb-1">
-                          Your Helper
+                          Your {helperLabel}
                         </p>
                         <p className="font-extrabold text-xs text-gray-900 truncate leading-tight">
                           {order.helperId ? helperName : 'Jamanot Admin'}
@@ -1062,7 +1064,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                       (order.helperId && by === order.helperId.toLowerCase()) ||
                       name.includes('helper')
                     ) {
-                      return 'Helper';
+                      return helperLabel;
                     }
                     if (
                       by === 'customer' ||
@@ -1263,7 +1265,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
             <div className="mt-3 p-3 rounded-2xl bg-purple-50 border border-purple-200 text-xs text-purple-950 space-y-1">
               <span className="font-extrabold flex items-center space-x-1.5 text-purple-900">
                 <FileText className="w-3.5 h-3.5 text-purple-700" />
-                <span>Helper Private Note (🔒 Hidden from customer):</span>
+                <span>{helperLabel} Private Note (🔒 Hidden from customer):</span>
               </span>
               <p className="font-semibold text-purple-950 leading-relaxed">{order.helperNote}</p>
             </div>
@@ -1476,8 +1478,8 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
           <div>
             <div className="flex items-center space-x-2.5 p-3 rounded-2xl bg-gray-50 border border-gray-100 min-w-0">
               <Store className="w-4 h-4 text-gray-500 shrink-0" />
-              <p className="text-sm font-bold text-gray-900 truncate flex-1 min-w-0" title={order.pickupLocation?.address || 'Local Helper Area (No specific pickup set)'}>
-                {order.pickupLocation?.address || 'Local Helper Area (No specific pickup set)'}
+              <p className="text-sm font-bold text-gray-900 truncate flex-1 min-w-0" title={order.pickupLocation?.address || `Local ${helperLabel} Area (No specific pickup set)`}>
+                {order.pickupLocation?.address || `Local ${helperLabel} Area (No specific pickup set)`}
               </p>
             </div>
           </div>
@@ -1580,7 +1582,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                 ) : (
                   <>
                     <div className="flex items-center justify-between">
-                      <span className="text-gray-600 font-semibold">Helper Rating:</span>
+                      <span className="text-gray-600 font-semibold">{helperLabel} Rating:</span>
                       <div className="flex items-center space-x-1 font-bold text-amber-700">
                         <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
                         <span>{order.feedback.riderRating} / 5</span>
@@ -1631,7 +1633,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
               <div className="flex-1 h-px bg-red-100" />
             </div>
             <p className="text-[11px] text-gray-400 text-center font-medium mb-3">
-              This action cannot be undone. The helper will be notified.
+              This action cannot be undone. The {helperLower} will be notified.
             </p>
             <button
               onClick={handleCancelOrder}
@@ -1678,7 +1680,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                 <div className="p-3.5 rounded-2xl bg-red-50 border border-red-100 flex items-start space-x-2.5">
                   <AlertTriangle className="w-5 h-5 text-red-650 shrink-0 mt-0.5" />
                   <p className="text-xs text-red-800 font-medium leading-relaxed">
-                    অর্ডারটি বাতিল করার পর পুনরায় চালু করা যাবে না। যদি কোনো হেলপার ইতিমধ্যেই কোনো খরচ বা পরিশ্রম করে থাকেন, তবে তার সাথে যোগাযোগ করার অনুরোধ রইল।
+                    অর্ডারটি বাতিল করার পর পুনরায় চালু করা যাবে না। যদি কোনো {helperLabel} ইতিমধ্যেই কোনো খরচ বা পরিশ্রম করে থাকেন, তবে তার সাথে যোগাযোগ করার অনুরোধ রইল।
                   </p>
                 </div>
 
@@ -1902,10 +1904,10 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                       <AlertCircle className="w-7 h-7 text-gray-500 mx-auto" />
                       <div>
                         <p className="text-xs font-bold text-gray-900">
-                          No digital payment accounts added by helper yet
+                          No digital payment accounts added by {helperLower} yet
                         </p>
                         <p className="text-[11px] text-gray-500 font-medium mt-0.5">
-                          You can pay directly or contact the helper via phone.
+                          You can pay directly or contact the {helperLower} via phone.
                         </p>
                       </div>
 
@@ -2083,7 +2085,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
                         <div className="flex items-center space-x-2 min-w-0">
                           <DirectPayLogo className="w-8 h-8" />
                           <div>
-                            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block">Helper Contact</span>
+                            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider block">{helperLabel} Contact</span>
                             <span className="font-mono font-black text-sm text-gray-900">{helperPhone || 'N/A'}</span>
                           </div>
                         </div>

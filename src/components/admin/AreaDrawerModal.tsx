@@ -25,6 +25,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useModal } from '../CustomModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AreaDrawerModalProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
   helpers: propHelpers,
   admins: propAdmins,
 }) => {
+  const { label: helperLabel, plural: helperPlural, bn: helperBn } = useHelperLabel();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const polygonLayerRef = useRef<any>(null);
@@ -428,8 +430,8 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
 
     if (!allHelpersAllowed && selectedHelperIds.length === 0) {
       showAlert(
-        'হেলপার নির্বাচন আবশ্যক',
-        'আপনি "সকল হেলপার" বন্ধ রেখেছেন কিন্তু কোনো নির্দিষ্ট হেলপার নির্বাচন করেননি। অনুগ্রহ করে অন্তত ১ জন হেলপার নির্বাচন করুন অথবা "সকল হেলপার গ্রহণযোগ্য" চালু করুন।',
+        `${helperBn('')} নির্বাচন আবশ্যক`,
+        `আপনি "সকল ${helperBn('')}" বন্ধ রেখেছেন কিন্তু কোনো নির্দিষ্ট ${helperBn('')} নির্বাচন করেননি। অনুগ্রহ করে অন্তত ১ জন ${helperBn('')} নির্বাচন করুন অথবা "সকল ${helperBn('')} গ্রহণযোগ্য" চালু করুন।`,
         'warning'
       );
       return;
@@ -493,7 +495,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
             </div>
             <div>
               <h3 className="font-extrabold text-base sm:text-lg text-gray-900 flex items-center gap-2">
-                <span>{areaToEdit ? 'সার্ভিস সাব-এরিয়া ও হেলপার পরিবর্তন' : 'নতুন সার্ভিস সাব-এরিয়া ড্র ও হেলপার নির্ধারণ'}</span>
+                <span>{areaToEdit ? `সার্ভিস সাব-এরিয়া ও ${helperBn('')} পরিবর্তন` : `নতুন সার্ভিস সাব-এরিয়া ড্র ও ${helperBn('')} নির্ধারণ`}</span>
                 {points.length >= 3 && (
                   <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
                     <Sparkles className="w-3 h-3 text-emerald-600" />
@@ -608,7 +610,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
               >
                 <Users className="w-3.5 h-3.5 text-amber-400" />
                 <span>
-                  হেলপার অ্যাসাইন (
+                  {helperBn('')} অ্যাসাইন (
                   {allHelpersAllowed ? 'All' : `${selectedHelperIds.length}/${allHelpers.length}`})
                 </span>
               </button>
@@ -719,7 +721,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                 <div className="flex items-center space-x-2">
                   <Bike className="w-4 h-4 text-emerald-600" />
                   <h4 className="font-extrabold text-xs text-gray-900 uppercase tracking-wider">
-                    হেলপার নির্ধারণ
+                    {helperBn('')} নির্ধারণ
                   </h4>
                 </div>
                 <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
@@ -741,7 +743,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                   className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500 border-gray-300"
                 />
                 <span className="text-xs font-extrabold text-gray-900">
-                  সকল হেলপার গ্রহণযোগ্য (Select All Helpers)
+                  সকল {helperBn('')} গ্রহণযোগ্য (Select All {helperPlural})
                 </span>
               </label>
 
@@ -752,7 +754,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                     <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      placeholder="হেলপারের নাম / মোবাইল খুঁজুন..."
+                      placeholder={`${helperBn('এর')} নাম / মোবাইল খুঁজুন...`}
                       value={helperSearch}
                       onChange={(e) => setHelperSearch(e.target.value)}
                       className="w-full pl-8 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:border-emerald-500"
@@ -786,13 +788,13 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                   <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
                     <ShieldCheck className="w-5 h-5" />
                   </div>
-                  <p className="font-extrabold text-gray-900">সকল হেলপার এই এলাকা সার্ভ করতে পারবেন</p>
+                  <p className="font-extrabold text-gray-900">সকল {helperBn('')} এই এলাকা সার্ভ করতে পারবেন</p>
                   <p className="text-[11px] text-gray-500 leading-relaxed">
-                    এই সাব-এরিয়ায় কোনো সীমাবদ্ধতা নেই। সকল নিবন্ধিত হেলপারেরা এই এলাকার নতুন অর্ডারের নোটিফিকেশন পাবেন।
+                    এই সাব-এরিয়ায় কোনো সীমাবদ্ধতা নেই। সকল নিবন্ধিত {helperBn('রা')} এই এলাকার নতুন অর্ডারের নোটিফিকেশন পাবেন।
                   </p>
                 </div>
               ) : filteredHelpers.length === 0 ? (
-                <div className="p-6 text-center text-xs text-gray-400">কোনো হেলপার পাওয়া যায়নি।</div>
+                <div className="p-6 text-center text-xs text-gray-400">কোনো {helperBn('')} পাওয়া যায়নি।</div>
               ) : (
                 filteredHelpers.map((h) => {
                   const isSelected = selectedHelperIds.includes(h.uid);
@@ -820,7 +822,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                         </div>
                         <div className="min-w-0">
                           <div className="font-extrabold text-xs text-gray-900 truncate">
-                            {h.displayName || 'Unnamed Helper'}
+                            {h.displayName || `Unnamed ${helperLabel}`}
                           </div>
                           <div className="text-[10px] text-gray-500 truncate">
                             {h.phoneNumber || h.email}
@@ -872,7 +874,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-gray-500 font-medium mb-2.5">
-                এই জোনে অ্যাসাইনকৃত অ্যাডমিনরা শুধুমাত্র এই এলাকার ডাটা, অর্ডার ও হেলপার দেখতে পারবেন।
+                এই জোনে অ্যাসাইনকৃত অ্যাডমিনরা শুধুমাত্র এই এলাকার ডাটা, অর্ডার ও {helperBn('')} দেখতে পারবেন।
               </p>
 
               {/* Search */}
@@ -963,8 +965,8 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
             <span className="text-gray-300">•</span>
             <span>
               {allHelpersAllowed
-                ? 'সকল হেলপার অনুমোদিত'
-                : `${selectedHelperIds.length} জন হেলপার সিলেক্টেড`}
+                ? `সকল ${helperBn('')} অনুমোদিত`
+                : `${selectedHelperIds.length} জন ${helperBn('')} সিলেক্টেড`}
             </span>
           </div>
 
@@ -982,7 +984,7 @@ export const AreaDrawerModal: React.FC<AreaDrawerModalProps> = ({
               className="flex items-center space-x-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all active:scale-95 cursor-pointer"
             >
               <Check className="w-4 h-4" />
-              <span>সাব-এরিয়া ও হেলপার সেভ করুন</span>
+              <span>সাব-এরিয়া ও {helperBn('')} সেভ করুন</span>
             </button>
           </div>
         </div>

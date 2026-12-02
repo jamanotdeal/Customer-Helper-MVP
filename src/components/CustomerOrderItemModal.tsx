@@ -18,6 +18,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { formatItemQuantityUnit } from '@/lib/itemUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface CustomerOrderItemModalProps {
   isOpen: boolean;
@@ -34,6 +35,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
   order,
   validShopOrders = [],
 }) => {
+  const { label: helperLabel, bn: helperBn } = useHelperLabel();
   const [fetchedShop, setFetchedShop] = useState<Shop | null>(null);
 
   // Close on Escape key press
@@ -500,7 +502,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
           ) : (
             <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center gap-2 text-xs text-amber-900">
               <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-              <span className="font-semibold">মূল্য অপেক্ষমাণ — হেল্পার ক্রয়ের সময় যুক্ত করবেন</span>
+              <span className="font-semibold">মূল্য অপেক্ষমাণ — {helperLabel} ক্রয়ের সময় যুক্ত করবেন</span>
             </div>
           )}
 
@@ -582,7 +584,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <UserCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                 <p className="font-bold text-gray-900 truncate">
-                  হেল্পার: {order.helperName || 'হেল্পার'}
+                  {helperLabel}: {order.helperName || helperLabel}
                 </p>
               </div>
 
@@ -590,7 +592,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
                 <a
                   href={`tel:${cleanPhoneForTel(order.helperPhone)}`}
                   className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-700 hover:bg-gray-100 transition-all active:scale-95 flex items-center justify-center"
-                  title="হেল্পারকে কল করুন"
+                  title={`${helperBn('কে')} কল করুন`}
                 >
                   <Phone className="w-3.5 h-3.5" />
                 </a>
@@ -599,7 +601,7 @@ export const CustomerOrderItemModal: React.FC<CustomerOrderItemModalProps> = ({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="p-1.5 rounded-lg bg-[#25D366] text-white hover:bg-[#1ebe5d] transition-all active:scale-95 flex items-center justify-center"
-                  title="হেল্পারকে WhatsApp করুন"
+                  title={`${helperBn('কে')} WhatsApp করুন`}
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
                 </a>

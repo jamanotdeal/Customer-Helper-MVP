@@ -31,6 +31,7 @@ import { AdminBlockModal } from './AdminBlockModal';
 import { AdminStoreDisbursementModal } from './AdminStoreDisbursementModal';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminShopDetailsModalProps {
   shop: Shop;
@@ -52,6 +53,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
   const lifetimeData = useAdminLifetimeData();
 
   const { showConfirm, showAlert } = useModal();
+  const { label: helperLabel, bn: helperBn } = useHelperLabel();
   const [showBlockModal, setShowBlockModal] = React.useState(false);
   const [showDisburseModal, setShowDisburseModal] = React.useState(false);
   const [currentShop, setCurrentShop] = React.useState<Shop>(shop);
@@ -437,7 +439,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
                     <p className="text-[10px] text-gray-500">
                       {photo.broken
                         ? 'ছবির লিংকটি আর কাজ করছে না (ফেসবুকের লিংকের মেয়াদ শেষ হয়ে যায়)। ডিভাইস থেকে ছবি আপলোড করুন।'
-                        : 'গ্রাহক ও হেলপারদের সহজে চেনার জন্য ছবি যুক্ত করুন।'}
+                        : `গ্রাহক ও ${helperBn('দের')} সহজে চেনার জন্য ছবি যুক্ত করুন।`}
                     </p>
                   </div>
                 </div>
@@ -527,7 +529,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
               className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center justify-center space-x-2 cursor-pointer active:scale-95"
             >
               <DollarSign className="w-4 h-4" />
-              <span>Financials, Helper Breakdown & Disburse Payment</span>
+              <span>Financials, {helperLabel} Breakdown & Disburse Payment</span>
             </button>
           </div>
 
@@ -633,7 +635,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
               <p className="text-[11px] text-purple-800 font-semibold mt-0.5">
                 {(shop.canReceiveOrders !== false)
                   ? 'সরাসরি অর্ডার গ্রহণ সক্ষম (Accepts requests directly via Store App)'
-                  : 'ম্যানুয়াল দোকান (Added by admin - Helper updates price, note & status manually)'}
+                  : `ম্যানুয়াল দোকান (Added by admin - ${helperLabel} updates price, note & status manually)`}
               </p>
             </div>
             <button
@@ -670,7 +672,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
               </div>
               <p className="text-[11px] text-gray-600 font-semibold mt-0.5">
                 {isStoreActive
-                  ? 'দোকানটি বর্তমানে সক্রিয় (Active / Open) — গ্রাহক ও হেলপাররা অর্ডার করতে পারবেন।'
+                  ? `দোকানটি বর্তমানে সক্রিয় (Active / Open) — গ্রাহক ও ${helperBn('রা')} অর্ডার করতে পারবেন।`
                   : 'দোকানটি বর্তমানে নিষ্ক্রিয় (Inactive / Closed) — কাস্টমারদের কাছে দোকানটি বন্ধ দেখাবে।'}
               </p>
             </div>

@@ -12,6 +12,7 @@ import { TodayCollectionBreakdownModal, TodayStoreOwedItem, TodayHelperPaybackIt
 import { GrowthAnalytics } from './GrowthAnalytics';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   DollarSign,
   Calendar,
@@ -56,6 +57,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
   serverTotalProductCosts = null,
   serverTotalCollection = null,
 }) => {
+  const { label: helperLabel, plural: helperPlural, lower: helperLower, lowerPlural: helperLowerPlural, bn: helperBn } = useHelperLabel();
   const [analyticsSubView, setAnalyticsSubView] = useState<'FINANCIAL' | 'GROWTH'>('FINANCIAL');
 
   // Local Date Helper (YYYY-MM-DD in user's local timezone)
@@ -792,7 +794,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
         if (!helperItem) {
           const user = fallbackStore.users.get(helperId);
           const app = appByUserId.get(helperId);
-          const name = user?.displayName || app?.legalName || app?.userName || `Helper (${helperId.slice(0, 6)})`;
+          const name = user?.displayName || app?.legalName || app?.userName || `${helperLabel} (${helperId.slice(0, 6)})`;
           const phone = user?.alternativePhone || app?.whatsapp || (user as any)?.phone || user?.email || '';
           const photoURL = user?.photoURL || (app as any)?.photoURL;
           const wallet = walletMap.get(helperId);
@@ -871,7 +873,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
 
         const user = fallbackStore.users.get(w.userId);
         const app = appByUserId.get(w.userId);
-        const name = user?.displayName || app?.legalName || app?.userName || `Helper (${w.userId.slice(0, 6)})`;
+        const name = user?.displayName || app?.legalName || app?.userName || `${helperLabel} (${w.userId.slice(0, 6)})`;
         const phone = user?.alternativePhone || app?.whatsapp || (user as any)?.phone || user?.email || '';
         const photoURL = user?.photoURL || (app as any)?.photoURL;
 
@@ -1215,7 +1217,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                     Today's Live Collection
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 text-[11px] font-bold border border-indigo-400/30">
-                    হেলপার পেব্যাক দেখতে ক্লিক করুন ➔
+                    {helperBn('')} পেব্যাক দেখতে ক্লিক করুন ➔
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[11px] font-bold border border-amber-400/30">
                     দোকানের পাওনা হিসাব দেখতে ক্লিক করুন ➔
@@ -1230,7 +1232,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                   Todays collected amount (Delivery charges + unaccepted store order commisions + store due amounts)
                 </h4>
                 <p className="text-xs text-teal-200/80 font-medium mt-0.5">
-                  আজকের ডেলিভারি অর্ডারসমূহ থেকে সর্বমোট আদায়কৃত ক্যাশ, হেলপার পেব্যাক ও দোকানের পাওনার হিসাব
+                  আজকের ডেলিভারি অর্ডারসমূহ থেকে সর্বমোট আদায়কৃত ক্যাশ, {helperBn('')} পেব্যাক ও দোকানের পাওনার হিসাব
                 </p>
               </div>
 
@@ -1259,7 +1261,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
               >
                 <div>
                   <div className="flex items-center justify-between text-xs text-indigo-200 font-extrabold uppercase tracking-wider mb-1">
-                    <span>Helper Payback</span>
+                    <span>{helperLabel} Payback</span>
                     <Bike className="w-3.5 h-3.5 text-indigo-300" />
                   </div>
                   <div className="text-xl sm:text-2xl font-black text-indigo-200 mb-1 group-hover/card:text-indigo-100">
@@ -1267,7 +1269,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                   </div>
                 </div>
                 <p className="text-[11px] text-indigo-200/80 font-medium leading-snug">
-                  আজ হেলপারদের কোম্পানিকে ফেরত দিতে হবে ({analyticsData.todayHelpersList.length} জন হেলপার) ➔
+                  আজ {helperBn('দের')} কোম্পানিকে ফেরত দিতে হবে ({analyticsData.todayHelpersList.length} জন {helperBn('')}) ➔
                 </p>
               </div>
 
@@ -1439,7 +1441,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-extrabold text-gray-500 uppercase tracking-wider">
-                    Helper Earnings Payout
+                    {helperLabel} Earnings Payout
                   </span>
                   <div className="p-2 rounded-2xl bg-indigo-100 text-indigo-700">
                     <Bike className="w-5 h-5" />
@@ -1678,7 +1680,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-extrabold text-gray-500 uppercase tracking-wider">
-                    Approved Helper Paybacks
+                    Approved {helperLabel} Paybacks
                   </span>
                   <div className="p-2 rounded-2xl bg-emerald-100 text-emerald-700">
                     <CheckCircle2 className="w-5 h-5" />
@@ -1737,7 +1739,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-extrabold text-gray-500 uppercase tracking-wider">
-                    Outstanding Helper Commissions
+                    Outstanding {helperLabel} Commissions
                   </span>
                   <div className="p-2 rounded-2xl bg-indigo-100 text-indigo-700">
                     <Bike className="w-5 h-5" />
@@ -1747,17 +1749,17 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                   ৳{analyticsData.totalOutstandingLiability.toLocaleString()}
                 </div>
                 <p className="text-[11px] text-indigo-700 font-bold mb-3">
-                  Remaining commissions on helper wallets
+                  Remaining commissions on {helperLower} wallets
                 </p>
               </div>
               <div className="pt-3 border-t border-gray-100 space-y-1 text-xs">
                 <div className="flex justify-between text-gray-600">
-                  <span>Helpers with Balance:</span>
-                  <span className="font-extrabold text-gray-900">{analyticsData.helpersWithBalanceCount} helpers</span>
+                  <span>{helperPlural} with Balance:</span>
+                  <span className="font-extrabold text-gray-900">{analyticsData.helpersWithBalanceCount} {helperLowerPlural}</span>
                 </div>
                 <div className="flex justify-between text-gray-600">
                   <span>Average Owed:</span>
-                  <span className="font-extrabold text-gray-900">৳{analyticsData.averageDuePerHelper} / helper</span>
+                  <span className="font-extrabold text-gray-900">৳{analyticsData.averageDuePerHelper} / {helperLower}</span>
                 </div>
               </div>
             </div>
@@ -1771,7 +1773,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                 <span>Rider Cash Collection & Commission Ledger (Selected Range)</span>
               </h4>
               <p className="text-[11px] text-slate-300 mt-1">
-                যেহেতু হেলপার কাস্টমারের কাছ থেকে সরাসরি নগদ মূল্য (পণ্য ও ডেলিভারি ফি) সংগ্রহ করে, তাই হেলপারের কাছ থেকে প্লাটফর্ম কমিশন পাওনা থাকে।
+                যেহেতু {helperBn('')} কাস্টমারের কাছ থেকে সরাসরি নগদ মূল্য (পণ্য ও ডেলিভারি ফি) সংগ্রহ করে, তাই {helperBn('এর')} কাছ থেকে প্লাটফর্ম কমিশন পাওনা থাকে।
               </p>
             </div>
 
@@ -2047,7 +2049,7 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
                         <th className="py-3.5 px-5">Total Goods Value (৳)</th>
                         <th className="py-3.5 px-5">Gross Delivery Fee (৳)</th>
                         <th className="py-3.5 px-5">Store Commission (৳)</th>
-                        <th className="py-3.5 px-5">Helper Payout (৳)</th>
+                        <th className="py-3.5 px-5">{helperLabel} Payout (৳)</th>
                         <th className="py-3.5 px-5">Approved Paybacks (৳)</th>
                         <th className="py-3.5 px-5 text-right">Net Platform Revenue (৳)</th>
                       </tr>

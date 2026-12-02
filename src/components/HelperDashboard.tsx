@@ -18,6 +18,8 @@ import { DedicatedHelperMapView } from './DedicatedHelperMapView';
 import { HelperApplicationModal } from './HelperApplicationModal';
 import { AddShopModal } from './AddShopModal';
 import { BlockedUserModal } from './BlockedUserModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
+import { formatHelperText } from '@/lib/helperLabel';
 import { Bike, CheckCircle2, Clock, Layers, Bell, Zap, ChevronDown, ChevronLeft, ChevronRight, MapPin, ShoppingBag, Package, FileText, Phone, X, XCircle, Calendar, Map, ShieldCheck, Award, Store, RotateCcw, Filter, AlertTriangle, AlertCircle, Ban, ShieldAlert } from 'lucide-react';
 
 interface HelperDashboardProps {
@@ -31,6 +33,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
 }) => {
   const { user, updateHelperLocation, openAuthModal } = useAuth();
   const { showAlert, showConfirm, showPermissionModal } = useModal();
+  const { label: helperLabel } = useHelperLabel();
   const [activeTab, setActiveTab] = useState<'ACTIVE' | 'SCHEDULED' | 'COMPLETED'>('ACTIVE');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACCEPTED' | 'PURCHASED_EXECUTED' | 'ON_THE_WAY' | 'ARRIVED'>('ALL');
   const [twoWayOnly, setTwoWayOnly] = useState(false);
@@ -83,7 +86,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
       if (order.helperId && order.helperId !== user?.uid && order.customerId !== user?.uid && !user?.isAdmin) {
         showAlert(
           'অর্ডারটি ইতিমধ্যে গৃহীত হয়েছে',
-          'দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।',
+          `দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন ${helperLabel} গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।`,
           'warning'
         );
         if (onClearInitialOrder) {
@@ -444,7 +447,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
     if (freshOrder && freshOrder.helperId && freshOrder.helperId !== user?.uid && freshOrder.customerId !== user?.uid && !user?.isAdmin) {
       showAlert(
         'অর্ডারটি ইতিমধ্যে গৃহীত হয়েছে',
-        'দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।',
+        `দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন ${helperLabel} গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।`,
         'warning'
       );
       return;
@@ -469,7 +472,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
     if (freshOrder && freshOrder.helperId && freshOrder.helperId !== user?.uid && freshOrder.customerId !== user?.uid && !user?.isAdmin) {
       showAlert(
         'অর্ডারটি ইতিমধ্যে গৃহীত হয়েছে',
-        'দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।',
+        `দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন ${helperLabel} গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।`,
         'warning'
       );
       return;
@@ -669,7 +672,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
             </div>
             <h3 className="font-extrabold text-gray-800 text-base">অর্ডারটি ইতিমধ্যে গৃহীত হয়েছে</h3>
             <p className="text-sm text-gray-500 max-w-xs">
-              দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।
+              দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন {helperLabel} গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।
             </p>
             <button
               onClick={() => setSelectedOrderId(null)}
@@ -763,7 +766,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
                 অ্যাকাউন্ট সাময়িকভাবে স্থগিত (Account Suspended)
               </h4>
               <p className="text-[11px] text-red-700 font-medium leading-relaxed">
-                আপনার হেলপার অ্যাকাউন্টটি স্থগিত করা হয়েছে। নতুন অর্ডার গ্রহণ বা সেবা দেওয়া সাময়িকভাবে বন্ধ আছে।
+                আপনার {helperLabel} অ্যাকাউন্টটি স্থগিত করা হয়েছে। নতুন অর্ডার গ্রহণ বা সেবা দেওয়া সাময়িকভাবে বন্ধ আছে।
               </p>
             </div>
           </div>
@@ -789,7 +792,7 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
                 লোকেশন পারমিশন বাধ্যতামূলক (Location Required)
               </h4>
               <p className="text-[11px] text-red-700 font-medium leading-relaxed">
-                হেলপার মোডে থাকতে এবং আপনার আশেপাশের অর্ডারের নোটিফিকেশন পেতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।
+                {helperLabel} মোডে থাকতে এবং আপনার আশেপাশের অর্ডারের নোটিফিকেশন পেতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।
               </p>
             </div>
           </div>
@@ -801,8 +804,8 @@ export const HelperDashboard: React.FC<HelperDashboardProps> = ({
                 const p = fallbackStore.pricingSettings;
                 await showPermissionModal({
                   permissionType: 'location',
-                  title: p.locationPermissionModalTitle || 'লোকেশন পারমিশন বাধ্যতামূলক (Location Required)',
-                  message: p.locationPermissionModalBody || 'কম্পিউটার হেলপার (Commuter Helper) মোডে থাকতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।',
+                  title: formatHelperText(p.locationPermissionModalTitle || 'লোকেশন পারমিশন বাধ্যতামূলক (Location Required)'),
+                  message: formatHelperText(p.locationPermissionModalBody || `কম্পিউটার ${helperLabel} (Commuter ${helperLabel}) মোডে থাকতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।`),
                   onAllow: () => captureHelperLocation(true),
                   allowText: 'Allow Location',
                 });

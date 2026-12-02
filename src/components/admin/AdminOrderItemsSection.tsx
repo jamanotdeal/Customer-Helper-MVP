@@ -9,6 +9,7 @@ import {
   normalizeItemName,
 } from '@/lib/itemUtils';
 import { ServiceIcon } from '../ServiceIcon';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   Check,
   CheckCircle2,
@@ -159,6 +160,7 @@ export const AdminOrderItemsSection: React.FC<AdminOrderItemsSectionProps> = ({
   onEditItems,
   onManageShopOrder,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const allItems = order.items || [];
 
   const getItemConnectedOrder = (
@@ -528,14 +530,14 @@ export const AdminOrderItemsSection: React.FC<AdminOrderItemsSectionProps> = ({
             ) : addedStatus.reason === 'pending' ? (
               <span className="inline-flex items-center gap-1 text-[9px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full border border-gray-200">
                 <Clock className="w-2.5 h-2.5 text-gray-400" />
-                Pending Helper
+                Pending {helperLabel}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200">
                 <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
                 {addedStatus.reason === 'in_shop_order'
                   ? 'Added to Store Order'
-                  : 'Purchased by Helper'}
+                  : `Purchased by ${helperLabel}`}
               </span>
             )}
 

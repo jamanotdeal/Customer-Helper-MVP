@@ -53,6 +53,7 @@ import { AdminOrderDetailsModal } from './AdminOrderDetailsModal';
 import { PaginationControl } from './PaginationControl';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface HelperHistoryModalProps {
   helperId: string;
@@ -70,6 +71,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
   // Wallets and history here are summed over every order, withdrawal and
   // shop order, which the admin panel reads only when a view like this opens.
   const lifetimeData = useAdminLifetimeData();
+  const { label: helperLabel, lower: helperLower, bn: helperBn } = useHelperLabel();
   // This user's wallet transactions are read when the screen opens (the admin
   // panel no longer loads an arbitrary 500 of everyone's at startup).
   const [, setTxVersion] = useState(0);
@@ -1063,7 +1065,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       setShowRecordPaymentModal(false);
       setPayAmount('');
       setPayNote('');
-      showAlert('লেনদেন রেকর্ড সম্পন্ন', `হেলপারের পরিশোধিত ৳${amt} সফলভাবে রেকর্ড করা হয়েছে এবং কমিশন ডিউ থেকে কমানো হয়েছে।`, 'success');
+      showAlert('লেনদেন রেকর্ড সম্পন্ন', `${helperBn('এর')} পরিশোধিত ৳${amt} সফলভাবে রেকর্ড করা হয়েছে এবং কমিশন ডিউ থেকে কমানো হয়েছে।`, 'success');
     } catch (err: any) {
       setIsSubmittingPayback(false);
       showAlert('ব্যর্থ', err?.message || 'পেমেন্ট রেকর্ড করা যায়নি।', 'error');
@@ -1194,7 +1196,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     {userProfile?.displayName || application?.legalName || helperName}
                   </h3>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-indigo-500/40 text-indigo-100 border border-indigo-300/30">
-                    {userProfile?.helperType === 'dedicated' ? '⚡ Dedicated Rider' : '🚲 Commuter Helper'}
+                    {userProfile?.helperType === 'dedicated' ? '⚡ Dedicated Rider' : `🚲 Commuter ${helperLabel}`}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/40 text-amber-100 border border-amber-300/30 flex items-center gap-1">
                     <Store className="w-3 h-3 text-amber-300" />
@@ -1217,7 +1219,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                 type="button"
                 onClick={handleExportSheet}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs transition-all shadow-md cursor-pointer"
-                title="Export this helper's performance to Excel / Sheet"
+                title={`Export this ${helperLower}'s performance to Excel / Sheet`}
               >
                 <Download className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Export Sheet</span>
@@ -1501,7 +1503,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     <div>
                       <h4 className="font-extrabold text-sm sm:text-base text-gray-900 flex items-center gap-2">
                         <BarChart3 className="w-4 h-4 text-purple-700" />
-                        <span>Helper Performance Timeline ({presetLabels[activePreset]})</span>
+                        <span>{helperLabel} Performance Timeline ({presetLabels[activePreset]})</span>
                       </h4>
                       <p className="text-[11px] text-gray-500 font-medium">
                         Visualizing KPI trend curves for acceptance speed, delivery duration, delivery volume & feedback.
@@ -1929,9 +1931,9 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     <span className="text-[9px] text-gray-400 block">Delivery Charges</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-2xl border border-emerald-200 shadow-xs">
-                    <span className="text-[10px] font-bold text-emerald-700 uppercase block">Helper Net Earned</span>
+                    <span className="text-[10px] font-bold text-emerald-700 uppercase block">{helperLabel} Net Earned</span>
                     <span className="text-lg font-black text-emerald-600">৳{earningsMetrics.totalEarned}</span>
-                    <span className="text-[9px] text-emerald-600/70 block">Helper Income</span>
+                    <span className="text-[9px] text-emerald-600/70 block">{helperLabel} Income</span>
                   </div>
                   <div className="p-2.5 bg-white rounded-2xl border border-amber-200 shadow-xs flex flex-col justify-between">
                     <div>
@@ -2245,7 +2247,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                           {/* Right Side Financials */}
                           <div className="flex flex-col items-end gap-2 shrink-0">
                             <div className="text-right bg-emerald-50 border border-emerald-200/80 p-2.5 rounded-xl min-w-[110px]">
-                              <span className="text-[9px] font-bold text-emerald-800 uppercase block">Helper Earned</span>
+                              <span className="text-[9px] font-bold text-emerald-800 uppercase block">{helperLabel} Earned</span>
                               <span className="text-base font-black text-emerald-700 block">+৳{helperShare}</span>
                               <div className="text-[9px] text-gray-500 font-semibold border-t border-emerald-200/60 mt-1 pt-0.5">
                                 <span>Charge: ৳{baseFeeForHelper}</span>
@@ -2653,7 +2655,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
             <form onSubmit={handleRecordPayment} className="p-5 space-y-4 text-xs">
               <div className="p-3.5 bg-amber-50 rounded-2xl border border-amber-200 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-extrabold uppercase text-amber-800 block">Helper Name</span>
+                  <span className="text-[10px] font-extrabold uppercase text-amber-800 block">{helperLabel} Name</span>
                   <span className="text-xs font-black text-gray-900">{application?.legalName || helperName}</span>
                 </div>
                 <div className="text-right">

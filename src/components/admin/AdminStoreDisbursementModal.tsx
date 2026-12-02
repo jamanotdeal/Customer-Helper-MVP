@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminStoreDisbursementModalProps {
   shop: Shop;
@@ -70,6 +71,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
   const lifetimeData = useAdminLifetimeData();
 
   const { showConfirm, showAlert } = useModal();
+  const { label: helperLabel, lower: helperLower, lowerPlural: helperLowerPlural } = useHelperLabel();
 
   const [activeTab, setActiveTab] = useState<TabType>('OVERVIEW');
   const [activePreset, setActivePreset] = useState<DatePreset>(initialPreset);
@@ -360,7 +362,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
       const net = Math.max(0, grossPrice - comm);
 
       const helper = so.helperId ? fallbackStore.users.get(so.helperId) : undefined;
-      const helperName = so.helperName || parent?.helperName || helper?.displayName || 'Helper';
+      const helperName = so.helperName || parent?.helperName || helper?.displayName || helperLabel;
       const helperPhone = parent?.helperPhone || helper?.phoneNumber || '';
 
       const effectiveDate = so.createdAt || parent?.createdAt || new Date().toISOString();
@@ -420,7 +422,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
         const net = Math.max(0, grossPrice - comm);
 
         const helper = po.helperId ? fallbackStore.users.get(po.helperId) : undefined;
-        const helperName = po.helperName || helper?.displayName || 'Helper';
+        const helperName = po.helperName || helper?.displayName || helperLabel;
         const helperPhone = po.helperPhone || helper?.phoneNumber || '';
         const isStorePaid = Boolean(po.isStorePaid || po.isPaid);
         const isHelperPaid = Boolean(po.isHelperPaid);
@@ -577,7 +579,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
       if (!helperMap.has(key)) {
         helperMap.set(key, {
           helperId: order.helperId,
-          helperName: order.helperName || 'Unassigned Helper',
+          helperName: order.helperName || `Unassigned ${helperLabel}`,
           helperPhone: order.helperPhone || '',
           totalOrders: 0,
           deliveredOrders: 0,
@@ -940,7 +942,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
               }`}
           >
             <UserIcon className="w-4 h-4 text-purple-600" />
-            <span>Helper Breakdown ({helperBreakdown.length})</span>
+            <span>{helperLabel} Breakdown ({helperBreakdown.length})</span>
           </button>
 
           <button
@@ -1356,7 +1358,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
 
                 {helperBreakdown.length === 0 ? (
                   <div className="py-6 text-center text-gray-400 text-xs">
-                    No helpers collected orders from this store in the selected date range.
+                    No {helperLowerPlural} collected orders from this store in the selected date range.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1391,9 +1393,9 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h4 className="font-black text-sm text-gray-900">Helper Ordering & Collection Breakdown</h4>
+                  <h4 className="font-black text-sm text-gray-900">{helperLabel} Ordering & Collection Breakdown</h4>
                   <p className="text-xs text-gray-500">
-                    Track which helper collected how much product value from "{shop.name}".
+                    Track which {helperLower} collected how much product value from &quot;{shop.name}&quot;.
                   </p>
                 </div>
 
@@ -1402,7 +1404,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                   <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
                   <input
                     type="text"
-                    placeholder="Search helper name or phone..."
+                    placeholder={`Search ${helperLower} name or phone...`}
                     value={helperSearch}
                     onChange={(e) => setHelperSearch(e.target.value)}
                     className="pl-8 pr-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500 bg-white"
@@ -1415,7 +1417,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                   <table className="w-full text-left text-xs text-gray-600 min-w-[650px]">
                     <thead className="bg-gray-50 text-gray-700 uppercase font-black text-[10px] tracking-wider border-b border-gray-100">
                       <tr>
-                        <th className="py-3 px-4">Helper Name</th>
+                        <th className="py-3 px-4">{helperLabel} Name</th>
                         <th className="py-3 px-4">Contact Phone</th>
                         <th className="py-3 px-4 text-center">Orders Handled</th>
                         <th className="py-3 px-4 text-right">Total Product Value (৳)</th>
@@ -1470,7 +1472,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="p-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold"
-                                    title="WhatsApp Helper"
+                                    title={`WhatsApp ${helperLabel}`}
                                   >
                                     <MessageSquare className="w-3.5 h-3.5" />
                                   </a>
@@ -1479,7 +1481,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                                   <a
                                     href={`tel:${h.helperPhone}`}
                                     className="p-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold"
-                                    title="Call Helper"
+                                    title={`Call ${helperLabel}`}
                                   >
                                     <Phone className="w-3.5 h-3.5" />
                                   </a>
@@ -1492,7 +1494,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                       {helperBreakdown.length === 0 && (
                         <tr>
                           <td colSpan={6} className="py-10 text-center text-gray-400 font-semibold">
-                            No helper records found for this period.
+                            No {helperLower} records found for this period.
                           </td>
                         </tr>
                       )}
@@ -1534,7 +1536,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                     <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-2.5" />
                     <input
                       type="text"
-                      placeholder="Search order #, helper, item..."
+                      placeholder={`Search order #, ${helperLower}, item...`}
                       value={orderSearch}
                       onChange={(e) => setOrderSearch(e.target.value)}
                       className="pl-8 pr-3 py-1.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
@@ -1549,7 +1551,7 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
                     <thead className="bg-gray-50 text-gray-700 uppercase font-black text-[10px] tracking-wider border-b border-gray-100">
                       <tr>
                         <th className="py-3 px-4">Order & Time</th>
-                        <th className="py-3 px-4">Helper Info</th>
+                        <th className="py-3 px-4">{helperLabel} Info</th>
                         <th className="py-3 px-4">Customer</th>
                         <th className="py-3 px-4">Items / Products</th>
                         <th className="py-3 px-4 text-right">Product Cost (৳)</th>

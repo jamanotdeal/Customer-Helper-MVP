@@ -16,12 +16,14 @@ interface StoreApplicationModalProps {
 }
 
 import { DEFAULT_STORE_TYPES, parseStoreTypes } from '@/lib/pricing';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 export const StoreApplicationModal: React.FC<StoreApplicationModalProps> = ({ onClose }) => {
   // Leaflet consumes the drag itself, so the native pull gesture must be
   // disarmed while this map is on screen.
   usePullToRefreshLock();
   const { user, submitStoreApplication, cancelStoreApplication } = useAuth();
+  const { label: helperLabel } = useHelperLabel();
 
   const [storeTypes, setStoreTypes] = useState<string[]>(() =>
     parseStoreTypes(fallbackStore.pricingSettings.storeTypes)
@@ -127,7 +129,7 @@ export const StoreApplicationModal: React.FC<StoreApplicationModalProps> = ({ on
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isHelperUser) {
-      setError('হেলপার ইউজার কখনো স্টোর মোডের আবেদন করতে পারবেন না।');
+      setError(`${helperLabel} ইউজার কখনো স্টোর মোডের আবেদন করতে পারবেন না।`);
       return;
     }
     if (!storeName.trim() || !storeDescription.trim() || !ownerName.trim() || !ownerWhatsapp.trim() || !managerName.trim() || !managerWhatsapp.trim()) {

@@ -21,6 +21,7 @@ import {
   getPreviousCustomerContact,
 } from '@/lib/storage';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 import {
   X,
@@ -68,6 +69,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
 
   const { user, openAuthModal, updateCustomerPreferences } = useAuth();
   const { showAlert, showConfirm } = useModal();
+  const { label: helperLabel } = useHelperLabel();
 
   const savedContact = useMemo(() => {
     return getPreviousCustomerContact(
@@ -384,7 +386,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
 
       showAlert(
         'অর্ডার সফল হয়েছে!',
-        `${shopName} থেকে আপনার অর্ডার রিকোয়েস্ট সফলভাবে তৈরি হয়েছে। হেলপার খুব শীঘ্রই অর্ডারটি গ্রহণ করবে।`,
+        `${shopName} থেকে আপনার অর্ডার রিকোয়েস্ট সফলভাবে তৈরি হয়েছে। ${helperLabel} খুব শীঘ্রই অর্ডারটি গ্রহণ করবে।`,
         'success'
       );
 
@@ -527,7 +529,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                     </span>
                   </div>
                   <p className="text-xs sm:text-[13px] font-bold text-amber-900 leading-snug">
-                    দোকান বন্ধ থাকায় হেলপার অন্য দোকান থেকে সংগ্রহ করবে। মূল্য পরিবর্তন হতে পারে।
+                    দোকান বন্ধ থাকায় {helperLabel} অন্য দোকান থেকে সংগ্রহ করবে। মূল্য পরিবর্তন হতে পারে।
                   </p>
                 </div>
               </div>
@@ -619,7 +621,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                             </span>
                           ) : (
                             <span className="text-amber-700 font-semibold">
-                              {item.qty} • মূল্য হেলপার যাচাই করবে
+                              {item.qty} • মূল্য {helperLabel} যাচাই করবে
                             </span>
                           )}
                         </div>
@@ -918,7 +920,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                 <span className="text-rose-500 shrink-0 mt-0.5">⚠️</span>
                 <p className="text-xs font-bold text-rose-700 leading-relaxed">
                   কার্টে কিছু পণ্য এখন স্টকে নেই — তবুও অর্ডার দিতে পারবেন,
-                  হেলপার স্টক যাচাই করবে।
+                  {helperLabel} স্টক যাচাই করবে।
                 </p>
               </div>
             )}

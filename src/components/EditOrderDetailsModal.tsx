@@ -11,6 +11,7 @@ import { calculateOrderProductCost, isItemInProcess, getItemUnitPrice, getItemQu
 import { AddCustomItemModal } from './AddCustomItemModal';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
 import { MapPickerModal } from './MapPickerModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   X,
   ShoppingBag,
@@ -45,6 +46,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
   onOrderUpdated,
   editorRole = 'customer',
 }) => {
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
   const { showAlert, showConfirm } = useModal();
 
   // Resolved order with shop/locations
@@ -536,7 +538,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
         setUpdatingOrder(false);
         return;
       }
-      const actorName = isHelper ? (order.helperName || 'Helper') : (order.customerName || 'Customer');
+      const actorName = isHelper ? (order.helperName || helperLabel) : (order.customerName || 'Customer');
 
       const editItem: OrderEditHistoryItem = {
         id: `ed-${Date.now()}`,
@@ -604,8 +606,8 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
               id: `sh-${Date.now()}`,
               status: o.status,
               timestamp: nowIso,
-              actor: isHelper ? `Helper (${actorName})` : 'Customer',
-              note: `Order details updated by ${isHelper ? 'helper' : 'customer'} (${diffs.map((d) => d.field).join(', ') || 'Updated'})`,
+              actor: isHelper ? `${helperLabel} (${actorName})` : 'Customer',
+              note: `Order details updated by ${isHelper ? helperLower : 'customer'} (${diffs.map((d) => d.field).join(', ') || 'Updated'})`,
             },
           ],
         };
@@ -695,7 +697,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
               </div>
               <div>
                 <h2 className="font-extrabold text-sm sm:text-base text-gray-900 leading-tight">
-                  {editorRole === 'helper' ? 'Edit order details (Helper)' : 'Edit order details'}
+                  {editorRole === 'helper' ? `Edit order details (${helperLabel})` : 'Edit order details'}
                 </h2>
                 <p className="text-[11px] text-gray-500 font-medium">
                   {shopOrOrderName} • {totalItemCount}টি পণ্য
@@ -831,7 +833,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
                               </span>
                             ) : (
                               <span className="text-amber-700 font-semibold">
-                                {item.qty} • মূল্য হেলপার যাচাই করবে
+                                {item.qty} • মূল্য {helperLabel} যাচাই করবে
                               </span>
                             )}
                           </div>

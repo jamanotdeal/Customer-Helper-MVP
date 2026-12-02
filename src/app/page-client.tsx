@@ -28,6 +28,7 @@ import {
 } from '@/lib/native';
 import { fallbackStore } from '@/lib/firebase';
 import { subscribeAppVisibility } from '@/lib/appVisibility';
+import { formatHelperText, getCachedHelperLabel } from '@/lib/helperLabel';
 import { helperOrderAlerts } from '@/lib/orderAlerts';
 import { isOrderOpen, isShopOrderAwaitingStore } from '@/lib/orderStatus';
 import { acceptOrderAsHelper } from '@/lib/helperOrders';
@@ -213,9 +214,10 @@ export default function PageClient() {
       // Not for a store: every order reaching it has a helper on it (the helper
       // placed the shop order), and StoreDashboard opens only its own shop orders.
       if (!isAdmin && !isCustomer && !isStoreUser && order.helperId && !isAssignedHelper) {
+        const helperLabel = getCachedHelperLabel();
         showAlert(
           'অর্ডারটি ইতিমধ্যে গৃহীত হয়েছে',
-          'দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।',
+          `দুঃখিত, এই অর্ডারটি ইতিমধ্যে অন্য একজন ${helperLabel} গ্রহণ করেছেন। আপনি আর এই অর্ডারের বিবরণ দেখতে পারবেন না।`,
           'warning'
         );
         return;
@@ -571,8 +573,8 @@ export default function PageClient() {
       }
       if (step === 'location') {
         return {
-          title: p.locationPermissionModalTitle || base.title,
-          message: p.locationPermissionModalBody || base.message,
+          title: formatHelperText(p.locationPermissionModalTitle || base.title),
+          message: formatHelperText(p.locationPermissionModalBody || base.message),
           action: base.action,
         };
       }

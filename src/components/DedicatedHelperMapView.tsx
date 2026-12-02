@@ -10,6 +10,7 @@ import { fallbackStore } from '@/lib/firebase';
 import { isOrderFromStore } from '@/utils/orderUtils';
 import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { getSpiderfiedCoordinates, setupMarkerHoverElevation } from '@/utils/mapMarkerUtils';
+import { getCachedHelperLabel } from '@/lib/helperLabel';
 
 interface DedicatedHelperMapViewProps {
   orders: Order[];
@@ -514,7 +515,7 @@ export const DedicatedHelperMapView: React.FC<DedicatedHelperMapViewProps> = ({
       if (routesChanged) {
         // Build ordered route waypoints sequence: Helper -> Stop 1 (Shop(s) then Delivery) -> Stop 2 -> Stop 3...
         const waypointsSequence: { lat: number; lng: number; label: string; orderId?: string }[] = [
-          { lat: helperLat, lng: helperLng, label: 'Helper Location', orderId: 'helper' },
+          { lat: helperLat, lng: helperLng, label: `${getCachedHelperLabel()} Location`, orderId: 'helper' },
         ];
 
         for (const order of sortedOrders) {

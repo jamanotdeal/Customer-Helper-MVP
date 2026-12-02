@@ -19,6 +19,7 @@ import {
   Store,
 } from 'lucide-react';
 import { useModal } from './CustomModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface FeeDetailsPageProps {
   onBack?: () => void;
@@ -27,6 +28,7 @@ interface FeeDetailsPageProps {
 export const FeeDetailsPage: React.FC<FeeDetailsPageProps> = ({ onBack }) => {
   const { user, activeMode } = useAuth();
   const { showAlert } = useModal();
+  const { bn: helperBn } = useHelperLabel();
 
   const [pricingSettings, setPricingSettings] = useState(fallbackStore.pricingSettings);
 
@@ -227,7 +229,7 @@ export const FeeDetailsPage: React.FC<FeeDetailsPageProps> = ({ onBack }) => {
                   রিটার্ন / যাওয়া-আসা (+{pricingSettings.feeCalculatorReturnPercent ?? 20}%)
                 </span>
                 <span className="text-[10px] text-gray-500">
-                  হেলপারকে ফেরত আসতে হলে এটি চালু করুন
+                  {helperBn('কে')} ফেরত আসতে হলে এটি চালু করুন
                 </span>
               </div>
             </div>

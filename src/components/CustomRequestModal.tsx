@@ -23,6 +23,7 @@ import {
 } from '@/lib/storage';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
 import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface CustomRequestModalProps {
   isOpen: boolean;
@@ -55,6 +56,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 }) => {
   const { user, openAuthModal, updateCustomerPreferences, activeMode } = useAuth();
   const { showAlert, showConfirm } = useModal();
+  const { label: helperLabel } = useHelperLabel();
 
   const [services, setServices] = useState<string[]>(() => {
     return fallbackStore.pricingSettings.services || DEFAULT_SERVICES;
@@ -473,7 +475,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
       }
       updateCustomerPreferences(altPhone.trim() || undefined, delivLoc, undefined);
 
-      showAlert('রিকোয়েস্ট জমা হয়েছে!', 'আপনার রিকোয়েস্ট সফলভাবে তৈরি হয়েছে। নিকটস্থ হেলপার শীঘ্রই যোগাযোগ করবে।', 'success');
+      showAlert('রিকোয়েস্ট জমা হয়েছে!', `আপনার রিকোয়েস্ট সফলভাবে তৈরি হয়েছে। নিকটস্থ ${helperLabel} শীঘ্রই যোগাযোগ করবে।`, 'success');
       onClose();
       if (onOrderCreated) {
         onOrderCreated(newOrder);
@@ -521,7 +523,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
                 কী কাজ করাতে চান? Just জানান!
               </h3>
               <p className="text-[11px] text-gray-500 font-medium">
-                জামানত হেলপার দায়িত্ব নিয়ে কাজটি করে দেবে
+                জামানত {helperLabel} দায়িত্ব নিয়ে কাজটি করে দেবে
               </p>
             </div>
           </div>

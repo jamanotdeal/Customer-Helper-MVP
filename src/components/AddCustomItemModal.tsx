@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { OrderItem } from '@/types';
 import { X, Plus, Sparkles, AlertCircle, Check } from 'lucide-react';
 import { StorePickupInput } from './StorePickupInput';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 export function parseCustomItemNames(text: string): string[] {
   if (!text) return [];
@@ -40,6 +41,7 @@ export const AddCustomItemModal: React.FC<AddCustomItemModalProps> = ({
   isEditing = false,
   allowCostInput = false,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const [description, setDescription] = useState(defaultDescription || '');
   const [buyFrom, setBuyFrom] = useState(defaultBuyFrom || '');
   const [quantity, setQuantity] = useState(defaultQuantity || '১টি');
@@ -139,7 +141,7 @@ export const AddCustomItemModal: React.FC<AddCustomItemModalProps> = ({
               <p className="text-[11px] text-gray-500 font-medium">
                 {isEditing
                   ? 'পণ্য বা সার্ভিসের তথ্য সংশোধন করুন।'
-                  : 'খুঁজে পাচ্ছেন না বা অন্য কোনো কাজ? লিখে দিন, হেলপার Manage করবে.'}
+                  : `খুঁজে পাচ্ছেন না বা অন্য কোনো কাজ? লিখে দিন, ${helperLabel} Manage করবে.`}
               </p>
             </div>
           </div>

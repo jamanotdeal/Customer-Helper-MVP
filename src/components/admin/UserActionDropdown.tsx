@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { UserProfile } from '@/types';
 import { MoreVertical, User, ShieldCheck, ShieldAlert, Ban, Trash2, CheckCircle2, Coins, Bike } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface UserActionDropdownProps {
   user: UserProfile;
@@ -29,6 +30,7 @@ export const UserActionDropdown: React.FC<UserActionDropdownProps> = ({
   onToggleBlock,
   onDeleteUser,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -124,7 +126,7 @@ export const UserActionDropdown: React.FC<UserActionDropdownProps> = ({
                       className="w-full text-left px-4 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center space-x-2 cursor-pointer"
                     >
                       <Bike className="w-4 h-4 text-emerald-600" />
-                      <span>Convert to Helper</span>
+                      <span>Convert to {helperLabel}</span>
                     </button>
                   )}
                   {onConvertToCustomer && (

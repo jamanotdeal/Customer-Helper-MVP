@@ -11,6 +11,7 @@ import { getMapGuideShowCount, incrementMapGuideShowCount } from '@/lib/storage'
 import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { isLocationInAllowedAreas } from '@/lib/geofenceUtils';
 import { formatShortAddress } from '@/utils/mapMarkerUtils';
+import { formatHelperText } from '@/lib/helperLabel';
 
 interface MapPickerModalProps {
   isOpen: boolean;
@@ -408,8 +409,8 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
           const p = fallbackStore.pricingSettings;
           showPermissionModal({
             permissionType: 'location',
-            title: p.locationPermissionModalTitle || 'লোকেশন পারমিশন আবশ্যক',
-            message: p.locationPermissionModalBody || 'ম্যাপে আপনার বর্তমান অবস্থান ব্যবহার করতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।',
+            title: formatHelperText(p.locationPermissionModalTitle || 'লোকেশন পারমিশন আবশ্যক'),
+            message: formatHelperText(p.locationPermissionModalBody || 'ম্যাপে আপনার বর্তমান অবস্থান ব্যবহার করতে ডিভাইসের জিপিএস পারমিশন দেওয়া আবশ্যক।'),
             onAllow: () => new Promise((resolve) => { handleCurrentLocation(); resolve(true); }),
             allowText: 'Allow Location',
           });
@@ -490,9 +491,11 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
   if (!isOpen || typeof document === 'undefined') return null;
 
   const p = fallbackStore.pricingSettings;
-  const guideText = modalType === 'delivery'
-    ? (p.mapPickerDeliveryGuideText || p.mapPickerGuideText || 'আপনার বাসা বা ডেলিভারি পাওয়ার স্থানে ম্যাপে ক্লিক করে পিন বসান। নিচের box-এ বাসার নাম বা ফ্ল্যাট নম্বর যোগ করুন।')
-    : (p.mapPickerPickupGuideText || p.mapPickerGuideText || 'যে দোকান বা স্থান থেকে আনতে হবে, সেই স্থানে ম্যাপে ক্লিক করে পিন বসান। দোকানের নাম বা বিস্তারিত ঠিকানা নিচের input box-এ লিখুন।');
+  const guideText = formatHelperText(
+    modalType === 'delivery'
+      ? (p.mapPickerDeliveryGuideText || p.mapPickerGuideText || 'আপনার বাসা বা ডেলিভারি পাওয়ার স্থানে ম্যাপে ক্লিক করে পিন বসান। নিচের box-এ বাসার নাম বা ফ্ল্যাট নম্বর যোগ করুন।')
+      : (p.mapPickerPickupGuideText || p.mapPickerGuideText || 'যে দোকান বা স্থান থেকে আনতে হবে, সেই স্থানে ম্যাপে ক্লিক করে পিন বসান। দোকানের নাম বা বিস্তারিত ঠিকানা নিচের input box-এ লিখুন।')
+  );
   const guideOkText = p.mapPickerGuideOkText || 'ঠিক আছে';
 
   const inputPlaceholder = modalType === 'delivery'

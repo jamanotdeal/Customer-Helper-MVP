@@ -27,6 +27,7 @@ import { BlockedUserModal } from './BlockedUserModal';
 import { getShopItemPriceDisplay, getItemQuantityNum, calculateOrderProductCost } from '@/lib/itemUtils';
 import { PaginationControl } from './admin/PaginationControl';
 import { useParentOrders } from '@/hooks/useParentOrders';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 
 
@@ -165,6 +166,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
 }) => {
   const { user, setActiveMode, activeStoreId } = useAuth();
   const { showAlert, showConfirm, showPermissionModal } = useModal();
+  const { label: helperLabel, bn: helperBn } = useHelperLabel();
   const [localActiveTab, setLocalActiveTab] = useState<'ORDERS' | 'MY_REQUESTS'>('ORDERS');
 
 
@@ -349,7 +351,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
         targetStatus ? 'দোকান অনলাইন করা হয়েছে' : 'দোকান অফলাইন করা হয়েছে',
         targetStatus
           ? 'আপনার দোকানটি এখন খোলা। সরাসরি নতুন অর্ডার গ্রহণ করতে পারবেন।'
-          : 'আপনার দোকানটি এখন বন্ধ রাখা হয়েছে। কাস্টমার অর্ডার করলে হেলপার অন্য দোকান থেকে আইটেম সংগ্রহ করবে।',
+          : `আপনার দোকানটি এখন বন্ধ রাখা হয়েছে। কাস্টমার অর্ডার করলে ${helperLabel} অন্য দোকান থেকে আইটেম সংগ্রহ করবে।`,
         targetStatus ? 'success' : 'info'
       );
     } catch (e) {
@@ -1366,7 +1368,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
               <p className="text-[11px] text-gray-500 truncate mt-0.5">
                 {isStoreOpen
                   ? 'সরাসরি রিকোয়েস্ট ও অর্ডার গ্রহণ করা হচ্ছে'
-                  : 'দোকান বন্ধ রাখা হয়েছে (হেলপার অন্য দোকান থেকে কিনবে)'}
+                  : `দোকান বন্ধ রাখা হয়েছে (${helperLabel} অন্য দোকান থেকে কিনবে)`}
               </p>
             </div>
           </div>
@@ -1448,7 +1450,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                       {runningCount} order{runningCount > 1 ? 's' : ''} currently running!
                     </h4>
                     <p className="text-[10px] text-amber-700 font-medium">
-                      অর্ডারটি প্রস্তুত রাখুন, হেলপার ডেলিভারি সম্পন্ন করলে ওয়ালেটে যোগ হবে।
+                      অর্ডারটি প্রস্তুত রাখুন, {helperLabel} ডেলিভারি সম্পন্ন করলে ওয়ালেটে যোগ হবে।
                     </p>
                   </div>
                 </div>
@@ -1809,7 +1811,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                                 {so.helperName ? so.helperName.charAt(0).toUpperCase() : 'H'}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-xs font-bold text-gray-900 truncate">{so.helperName || 'Helper'}</p>
+                                <p className="text-xs font-bold text-gray-900 truncate">{so.helperName || helperLabel}</p>
                               </div>
                             </div>
                             {helperPhone && (
@@ -1841,7 +1843,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                               <div className="py-2 px-3 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center gap-2">
                                 <CheckCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                                 <p className="text-[11px] font-bold text-emerald-800">
-                                  হেলপার কর্তৃক নিয়ন্ত্রিত — কোনো অ্যাকশন প্রয়োজন নেই
+                                  {helperLabel} কর্তৃক নিয়ন্ত্রিত — কোনো অ্যাকশন প্রয়োজন নেই
                                 </p>
                               </div>
                             ) : null
@@ -2105,7 +2107,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
               <div className="p-3.5 rounded-2xl bg-red-50 border border-red-100 flex items-start space-x-2.5">
                 <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
                 <p className="text-xs text-red-800 font-semibold leading-relaxed">
-                  এই দোকান অর্ডারটি বাতিল করলে সংশ্লিষ্ট হেলপারকে তাৎক্ষণিকভাবে নোটিফিকেশন পাঠানো হবে।
+                  এই দোকান অর্ডারটি বাতিল করলে সংশ্লিষ্ট {helperBn('কে')} তাৎক্ষণিকভাবে নোটিফিকেশন পাঠানো হবে।
                 </p>
               </div>
               <div>
@@ -2187,7 +2189,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
               <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200/80 flex items-start space-x-2.5">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <p className="text-[11px] text-amber-900 font-semibold leading-relaxed">
-                  এই পণ্যটি অর্ডার থেকে মুছে ফেলা হবে এবং অর্ডারের মোট মূল্য সমন্বয় করা হবে। হেলপার বা কাস্টমার রিয়েল-টাইমে আপডেট দেখতে পাবেন।
+                  এই পণ্যটি অর্ডার থেকে মুছে ফেলা হবে এবং অর্ডারের মোট মূল্য সমন্বয় করা হবে। {helperLabel} বা কাস্টমার রিয়েল-টাইমে আপডেট দেখতে পাবেন।
                 </p>
               </div>
             </div>
@@ -2288,6 +2290,7 @@ const StoreNewOrderAlertOverlay: React.FC<StoreNewOrderAlertOverlayProps> = ({
   onDismissAll,
 }) => {
   const { showConfirm } = useModal();
+  const { label: helperLabel, bn: helperBn } = useHelperLabel();
   const [currentIdx, setCurrentIdx] = useState(shopOrderIdList.length - 1);
   const [processing, setProcessing] = useState(false);
 
@@ -2448,7 +2451,7 @@ const StoreNewOrderAlertOverlay: React.FC<StoreNewOrderAlertOverlayProps> = ({
 
                   {helperNote && (
                     <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-3">
-                      <p className="text-[10px] text-amber-800 font-bold uppercase tracking-wide mb-0.5">হেলপারের বিশেষ নোট (Helper's Note)</p>
+                      <p className="text-[10px] text-amber-800 font-bold uppercase tracking-wide mb-0.5">{helperBn('এর')} বিশেষ নোট ({helperLabel}&apos;s Note)</p>
                       <p className="text-xs text-amber-950 font-bold leading-relaxed whitespace-pre-wrap">
                         {helperNote}
                       </p>
@@ -2465,7 +2468,7 @@ const StoreNewOrderAlertOverlay: React.FC<StoreNewOrderAlertOverlayProps> = ({
                   {shopOrder.helperName ? shopOrder.helperName.charAt(0).toUpperCase() : 'H'}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] text-emerald-700 font-extrabold uppercase tracking-wide">Helper Details</p>
+                  <p className="text-[10px] text-emerald-700 font-extrabold uppercase tracking-wide">{helperLabel} Details</p>
                   <p className="text-xs font-black text-gray-900 truncate">{shopOrder.helperName}</p>
                   {helperPhone && (
                     <p className="text-[10px] text-gray-500 font-semibold mt-0.5">{helperPhone}</p>
@@ -2576,7 +2579,7 @@ const StoreNewOrderAlertOverlay: React.FC<StoreNewOrderAlertOverlayProps> = ({
       <p className="mt-4 text-white/70 text-[11px] font-medium text-center relative z-10">
         {shopOrderIdList.length > 1
           ? `${shopOrderIdList.length}টি দোকান অর্ডার আপনার অনুমোদনের অপেক্ষায়`
-          : 'কাস্টমার/হেলপারের রিকুয়েস্ট চেক করে নিশ্চিত করুন'}
+          : `কাস্টমার/${helperBn('এর')} রিকুয়েস্ট চেক করে নিশ্চিত করুন`}
       </p>
     </div>
   );

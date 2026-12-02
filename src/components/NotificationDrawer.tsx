@@ -5,6 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { fallbackStore } from '@/lib/firebase';
 import { AppNotification } from '@/types';
 import { X, Bell } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface NotificationDrawerProps {
   onClose: () => void;
@@ -13,6 +14,7 @@ interface NotificationDrawerProps {
 
 export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onClose, onSelectOrder }) => {
   const { user } = useAuth();
+  const { format: formatHelper } = useHelperLabel();
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [visibleCount, setVisibleCount] = useState(10);
   // Only the newest notifications are held live; older ones are read from
@@ -134,12 +136,12 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ onClose,
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-xs leading-tight">{n.title}</span>
+                    <span className="font-bold text-xs leading-tight">{formatHelper(n.title)}</span>
                     <span className="text-[10px] text-gray-400">
                       {new Date(n.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </div>
-                  <p className="text-xs text-gray-600 leading-snug">{n.body}</p>
+                  <p className="text-xs text-gray-600 leading-snug">{formatHelper(n.body)}</p>
                 </div>
               ))}
 

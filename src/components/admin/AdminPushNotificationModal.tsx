@@ -10,6 +10,7 @@ import {
 import { TimePickerInput } from './TimePickerInput';
 import { AppNotification, UserProfile } from '@/types';
 import { isUserInZoneScope } from '@/lib/geofenceUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 /* ─── Types ─────────────────────────────────────────────────────────────── */
 
@@ -85,6 +86,7 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
   isSuperAdmin = false,
 }) => {
   const { showAlert } = useModal();
+  const { plural: helperPlural, lower: helperLower, bn: helperBn } = useHelperLabel();
   const isEditMode = !!editingNotification;
   const initialSource = editingNotification || initialData;
 
@@ -221,8 +223,8 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
   /* ── Presets ────────────────────────────────────────────────────────────── */
   const presets = [
     { label: 'অফার বা আপডেট', title: 'জামানট বিশেষ আপডেট!', body: 'প্রিয় গ্রাহক, জামানট-এর মাধ্যমে দ্রুত ডেলিভারি সেবায় আপনাকে স্বাগতম।' },
-    { label: 'হেলপার অ্যালার্ট', title: 'নতুন রিকোয়েস্ট সতর্কবার্তা!', body: 'আপনার এলাকায় নতুন অর্ডার উপলব্ধ রয়েছে। এখনই রিকোয়েস্ট চেক করুন।' },
-    { label: 'হেলপার বোনাস', title: 'হেলপারদের জন্য বিশেষ বোনাস!', body: 'আজকে বেশি ডেলিভারি করে পান আকর্ষণীয় অতিরিক্ত বোনাস!' },
+    { label: `${helperBn('')} অ্যালার্ট`, title: 'নতুন রিকোয়েস্ট সতর্কবার্তা!', body: 'আপনার এলাকায় নতুন অর্ডার উপলব্ধ রয়েছে। এখনই রিকোয়েস্ট চেক করুন।' },
+    { label: `${helperBn('')} বোনাস`, title: `${helperBn('দের')} জন্য বিশেষ বোনাস!`, body: 'আজকে বেশি ডেলিভারি করে পান আকর্ষণীয় অতিরিক্ত বোনাস!' },
     { label: 'সিস্টেম মেইনটেন্যান্স', title: 'সিস্টেম মেইনটেন্যান্স নোটিশ', body: 'সাময়িক সময়ের জন্য সিস্টেম সার্ভিস আপডেট করা হচ্ছে।' },
   ];
 
@@ -314,9 +316,9 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
         effectiveZoneIds
       );
 
-      let audienceLabel = 'সকল হেলপারদের';
+      let audienceLabel = `সকল ${helperBn('দের')}`;
       if (targetAudience === 'customers') audienceLabel = 'সকল কাস্টমারদের';
-      if (targetAudience === 'all') audienceLabel = 'সকল গ্রাহক ও হেলপারদের';
+      if (targetAudience === 'all') audienceLabel = `সকল গ্রাহক ও ${helperBn('দের')}`;
       if (targetAudience === 'segment') {
         if (segmentMode === 'custom') {
           const badges = filterBadges(customFilters);
@@ -395,7 +397,7 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
               <span className="p-1.5 rounded-xl bg-amber-200/70 text-base leading-none">📍</span>
               <div>
                 <span className="font-extrabold text-amber-950">জোন-সীমিত নোটিফিকেশন: </span>
-                শুধুমাত্র আপনার নির্ধারিত জোন (<span className="underline font-bold text-amber-900">{assignedZoneNames}</span>)-এর গ্রাহক বা হেলপারদের নিকট পৌঁছাবে।
+                শুধুমাত্র আপনার নির্ধারিত জোন (<span className="underline font-bold text-amber-900">{assignedZoneNames}</span>)-এর গ্রাহক বা {helperBn('দের')} নিকট পৌঁছাবে।
               </div>
             </div>
           )}
@@ -408,7 +410,7 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
             <div className="grid grid-cols-5 gap-2">
               {(
                 [
-                  { key: 'helpers',  Icon: UserCheck,      label: 'Helpers Only',  sub: 'সকল অনুমোদিত হেলপার' },
+                  { key: 'helpers',  Icon: UserCheck,      label: `${helperPlural} Only`,  sub: `সকল অনুমোদিত ${helperBn('')}` },
                   { key: 'customers',Icon: Users,           label: 'Customers',     sub: 'সকল গ্রাহকবৃন্দ' },
                   { key: 'all',      Icon: Sparkles,        label: 'Everyone',      sub: 'সকল ইউজার' },
                   { key: 'segment',  Icon: SlidersHorizontal, label: 'Segment',    sub: 'অডিয়েন্স গ্রুপ' },
@@ -921,7 +923,7 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
                 <p className="text-[11px] font-semibold text-purple-900 bg-purple-100/80 p-2.5 rounded-xl border border-purple-200 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4 text-purple-700 shrink-0" />
                   <span>
-                    নির্দিষ্ট সময়ে ({scheduledDate} {scheduledTime}) স্বয়ংক্রিয়ভাবে গ্রাহক/হেলপারদের ডিভাইসে নোটিফিকেশন পৌঁছে যাবে।
+                    নির্দিষ্ট সময়ে ({scheduledDate} {scheduledTime}) স্বয়ংক্রিয়ভাবে গ্রাহক/{helperBn('দের')} ডিভাইসে নোটিফিকেশন পৌঁছে যাবে।
                   </span>
                 </p>
               </div>
@@ -1013,7 +1015,7 @@ export const AdminPushNotificationModal: React.FC<AdminPushNotificationModalProp
                   {title || 'Notification Title Preview'}
                 </div>
                 <div className="text-[11px] text-slate-300 line-clamp-2 leading-relaxed">
-                  {body || 'Your custom message text will be displayed here on helper/customer mobile screens...'}
+                  {body || `Your custom message text will be displayed here on ${helperLower}/customer mobile screens...`}
                 </div>
               </div>
               {imageUrl && (

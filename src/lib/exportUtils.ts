@@ -6,6 +6,7 @@
  */
 
 import { Order, UserProfile, OrderFeedback, RewardClaim, ShopOrder } from '@/types';
+import { getCachedHelperLabel, lowerHelperLabel, pluralizeHelperLabel } from './helperLabel';
 
 // ---------------------------------------------------------------------------
 // Core helpers
@@ -140,22 +141,25 @@ function fmtDate(iso?: string | null): string {
 // Users List Export
 // ---------------------------------------------------------------------------
 
-const USER_HEADERS = [
-  '#',
-  'Name',
-  'Email',
-  'Phone',
-  'Role',
-  'Is Helper',
-  'Helper Type',
-  'Coins',
-  'Customer Orders',
-  'Helper Orders',
-  'Status',
-  'Store',
-  'Segments',
-  'Join Date',
-];
+function getUserHeaders(): string[] {
+  const lbl = getCachedHelperLabel();
+  return [
+    '#',
+    'Name',
+    'Email',
+    'Phone',
+    'Role',
+    `Is ${lbl}`,
+    `${lbl} Type`,
+    'Coins',
+    'Customer Orders',
+    `${lbl} Orders`,
+    'Status',
+    'Store',
+    'Segments',
+    'Join Date',
+  ];
+}
 
 type EnrichedUser = {
   user: UserProfile;
@@ -189,7 +193,7 @@ function usersToRows(items: EnrichedUser[]): (string | number)[][] {
 
 export function exportUsersToCSV(items: EnrichedUser[], label = 'users'): void {
   const rows = usersToRows(items);
-  const csv = buildCSV(USER_HEADERS, rows);
+  const csv = buildCSV(getUserHeaders(), rows);
   downloadCSV(`admin_${label}_${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
@@ -197,33 +201,36 @@ export function exportUsersToPDF(items: EnrichedUser[], label = 'Users List'): v
   const rows = usersToRows(items);
   const summary = [
     `Total Users: ${items.length}`,
-    `Helpers: ${items.filter((i) => i.user.isHelper).length}`,
+    `${pluralizeHelperLabel()}: ${items.filter((i) => i.user.isHelper).length}`,
     `Blocked: ${items.filter((i) => i.user.isBlocked).length}`,
   ];
-  printHTMLTable(`Admin — ${label}`, USER_HEADERS, rows, summary);
+  printHTMLTable(`Admin — ${label}`, getUserHeaders(), rows, summary);
 }
 
 // ---------------------------------------------------------------------------
 // Orders Export
 // ---------------------------------------------------------------------------
 
-const ORDER_HEADERS = [
-  '#',
-  'Order ID',
-  'Customer',
-  'Customer Phone',
-  'Helper',
-  'Helper Phone',
-  'Service',
-  'Status',
-  'Delivery Fee (৳)',
-  'Product Cost (৳)',
-  'Total (৳)',
-  'Coins Awarded',
-  'Created At',
-  'Accepted At',
-  'Delivered At',
-];
+function getOrderHeaders(): string[] {
+  const lbl = getCachedHelperLabel();
+  return [
+    '#',
+    'Order ID',
+    'Customer',
+    'Customer Phone',
+    lbl,
+    `${lbl} Phone`,
+    'Service',
+    'Status',
+    'Delivery Fee (৳)',
+    'Product Cost (৳)',
+    'Total (৳)',
+    'Coins Awarded',
+    'Created At',
+    'Accepted At',
+    'Delivered At',
+  ];
+}
 
 function ordersToRows(orders: Order[]): (string | number)[][] {
   return orders.map((o, i) => [
@@ -247,7 +254,7 @@ function ordersToRows(orders: Order[]): (string | number)[][] {
 
 export function exportOrdersToCSV(orders: Order[]): void {
   const rows = ordersToRows(orders);
-  const csv = buildCSV(ORDER_HEADERS, rows);
+  const csv = buildCSV(getOrderHeaders(), rows);
   downloadCSV(`admin_orders_${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
@@ -261,26 +268,28 @@ export function exportOrdersToPDF(orders: Order[]): void {
     `Delivered: ${delivered.length}   Canceled: ${orders.filter((o) => o.status === 'CANCELED').length}   Pending: ${orders.filter((o) => o.status === 'PENDING').length}`,
     `Total Delivery Fees: ৳${totalFees.toLocaleString()}   Total Product Cost: ৳${totalProducts.toLocaleString()}   Grand Total: ৳${(totalFees + totalProducts).toLocaleString()}`,
   ];
-  printHTMLTable('Admin — All Orders', ORDER_HEADERS, rows, summary);
+  printHTMLTable('Admin — All Orders', getOrderHeaders(), rows, summary);
 }
 
 // ---------------------------------------------------------------------------
 // Feedback Export
 // ---------------------------------------------------------------------------
 
-const FEEDBACK_HEADERS = [
-  '#',
-  'Order ID',
-  'Customer',
-  'Helper',
-  'Shop',
-  'Rider Rating',
-  'Service Rating',
-  'Shop Rating',
-  'Avg Rating',
-  'Comment',
-  'Date',
-];
+function getFeedbackHeaders(): string[] {
+  return [
+    '#',
+    'Order ID',
+    'Customer',
+    getCachedHelperLabel(),
+    'Shop',
+    'Rider Rating',
+    'Service Rating',
+    'Shop Rating',
+    'Avg Rating',
+    'Comment',
+    'Date',
+  ];
+}
 
 function feedbackToRows(feedbacks: OrderFeedback[]): (string | number)[][] {
   return feedbacks.map((f, i) => {
@@ -306,7 +315,7 @@ function feedbackToRows(feedbacks: OrderFeedback[]): (string | number)[][] {
 
 export function exportFeedbackToCSV(feedbacks: OrderFeedback[]): void {
   const rows = feedbackToRows(feedbacks);
-  const csv = buildCSV(FEEDBACK_HEADERS, rows);
+  const csv = buildCSV(getFeedbackHeaders(), rows);
   downloadCSV(`admin_feedback_${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
@@ -323,7 +332,7 @@ export function exportFeedbackToPDF(feedbacks: OrderFeedback[]): void {
     `Total Feedback Entries: ${totalF}`,
     `Avg Rider Rating: ${avgRider} ★   Avg Service Rating: ${avgService} ★`,
   ];
-  printHTMLTable('Admin — Order Feedback', FEEDBACK_HEADERS, rows, summary);
+  printHTMLTable('Admin — Order Feedback', getFeedbackHeaders(), rows, summary);
 }
 
 // ---------------------------------------------------------------------------
@@ -388,21 +397,23 @@ export function exportRewardClaimsToPDF(claims: RewardClaim[]): void {
 // Store / Shop Orders Export
 // ---------------------------------------------------------------------------
 
-const SHOP_ORDER_HEADERS = [
-  '#',
-  'Store Order ID',
-  'Parent Order ID',
-  'Shop Name',
-  'Helper Name',
-  'Request / Items',
-  'Price (৳)',
-  'Seller Name',
-  'Seller Phone',
-  'Status',
-  'Store Note',
-  'Created At',
-  'Updated At',
-];
+function getShopOrderHeaders(): string[] {
+  return [
+    '#',
+    'Store Order ID',
+    'Parent Order ID',
+    'Shop Name',
+    `${getCachedHelperLabel()} Name`,
+    'Request / Items',
+    'Price (৳)',
+    'Seller Name',
+    'Seller Phone',
+    'Status',
+    'Store Note',
+    'Created At',
+    'Updated At',
+  ];
+}
 
 function shopOrdersToRows(shopOrders: ShopOrder[]): (string | number)[][] {
   return shopOrders.map((so, i) => [
@@ -426,7 +437,7 @@ function shopOrdersToRows(shopOrders: ShopOrder[]): (string | number)[][] {
 
 export function exportShopOrdersToCSV(shopOrders: ShopOrder[]): void {
   const rows = shopOrdersToRows(shopOrders);
-  const csv = buildCSV(SHOP_ORDER_HEADERS, rows);
+  const csv = buildCSV(getShopOrderHeaders(), rows);
   downloadCSV(`admin_store_orders_${new Date().toISOString().slice(0, 10)}.csv`, csv);
 }
 
@@ -439,7 +450,7 @@ export function exportShopOrdersToPDF(shopOrders: ShopOrder[]): void {
     `Delivered: ${delivered.length}   Canceled: ${shopOrders.filter((so) => so.status === 'CANCELED').length}   Pending: ${shopOrders.filter((so) => so.status === 'PENDING').length}   Preparing: ${shopOrders.filter((so) => so.status === 'PREPARING').length}   Ready: ${shopOrders.filter((so) => so.status === 'READY').length}   Handover: ${shopOrders.filter((so) => so.status === 'HANDOVER').length}`,
     `Total Store Orders Value: ৳${totalPrice.toLocaleString()}`,
   ];
-  printHTMLTable('Admin — All Store Orders', SHOP_ORDER_HEADERS, rows, summary);
+  printHTMLTable('Admin — All Store Orders', getShopOrderHeaders(), rows, summary);
 }
 
 // ---------------------------------------------------------------------------
@@ -863,13 +874,15 @@ export function exportHelperPerformanceToCSV(options: HelperExportDataOptions): 
 
   const addBlank = () => lines.push('');
 
+  const lbl = getCachedHelperLabel();
+  const lowerLbl = lowerHelperLabel();
   // 1. Report Header & Helper Profile
-  addRow('HELPER PERFORMANCE & OPERATIONS REPORT', '');
-  addRow('Helper Name', helper.name);
-  addRow('Helper ID', helper.id);
+  addRow(`${lbl.toUpperCase()} PERFORMANCE & OPERATIONS REPORT`, '');
+  addRow(`${lbl} Name`, helper.name);
+  addRow(`${lbl} ID`, helper.id);
   addRow('Phone', helper.phone || 'N/A');
   addRow('NID #', helper.nid || 'N/A');
-  addRow('Helper Type', helper.helperType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper');
+  addRow(`${lbl} Type`, helper.helperType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${lbl}`);
   addRow('Status', helper.status || 'APPROVED');
   addRow('Reporting Period', periodLabel || (startDate && endDate ? `${startDate} to ${endDate}` : 'All Time'));
   addRow('Exported On', new Date().toLocaleString('en-GB', { hour12: true }));
@@ -877,7 +890,7 @@ export function exportHelperPerformanceToCSV(options: HelperExportDataOptions): 
 
   // 2. Performance KPIs Summary
   addRow('KEY PERFORMANCE INDICATORS (KPIS)', 'VALUE', 'CALCULATION / NOTE');
-  addRow('Total Orders Assigned', metrics.totalOrders, 'All orders assigned to helper in period');
+  addRow('Total Orders Assigned', metrics.totalOrders, `All orders assigned to ${lowerLbl} in period`);
   addRow('Delivered Orders (Completed)', metrics.deliveredOrders, 'Successfully fulfilled & delivered');
   addRow('Late / Delayed Orders (>1 Hour)', metrics.lateOrders, 'Deliveries exceeding 60 mins without mutual agreement');
   addRow('Cancelled Orders', metrics.cancelledOrders, 'Orders canceled while assigned');
@@ -886,7 +899,7 @@ export function exportHelperPerformanceToCSV(options: HelperExportDataOptions): 
   addRow('Average Orders Per Day (Calendar Days)', metrics.avgOrdersPerCalendarDay, `Orders / ${metrics.calendarDaysCount} total days in period`);
   addRow('Delivery Success Rate', `${metrics.deliverySuccessRate}%`, 'Delivered / (Delivered + Cancelled)');
   addRow('Failure / Cancellation Rate', `${metrics.failureRate}%`, 'Cancelled / (Delivered + Cancelled)');
-  addRow('Average Order Accepting Time', metrics.avgAcceptingTimeFormatted, 'Average duration from order creation to helper acceptance');
+  addRow('Average Order Accepting Time', metrics.avgAcceptingTimeFormatted, `Average duration from order creation to ${lowerLbl} acceptance`);
   addRow('Average Delivery Time', metrics.avgDeliveryTimeFormatted, 'Average duration from acceptance to customer delivery');
   addRow('Partner Store Orders Placed', metrics.storeOrdersCount, 'Orders made with partner shops / stores');
   addRow('Partner Store Order Percentage', `${metrics.storeOrdersPercent}%`, 'Partner store orders / Total assigned orders');
@@ -901,10 +914,10 @@ export function exportHelperPerformanceToCSV(options: HelperExportDataOptions): 
     'Positive reviews / Total reviews'
   );
   if (helper.totalEarned !== undefined) {
-    addRow('Total Estimated Earnings', `৳${helper.totalEarned.toLocaleString()}`, 'Helper delivery fee commission');
+    addRow('Total Estimated Earnings', `৳${helper.totalEarned.toLocaleString()}`, `${lbl} delivery fee commission`);
   }
   if (helper.balance !== undefined) {
-    addRow('Wallet Balance', `৳${helper.balance.toLocaleString()}`, 'Current helper wallet balance');
+    addRow('Wallet Balance', `৳${helper.balance.toLocaleString()}`, `Current ${lowerLbl} wallet balance`);
   }
   addBlank();
 
@@ -1017,10 +1030,11 @@ export function exportHelperPerformanceToPDF(options: HelperExportDataOptions): 
   const { helper, orders, feedbacks, periodLabel, startDate, endDate } = options;
   const metrics = calculateHelperPerformanceMetrics(orders, feedbacks, startDate, endDate);
 
-  const title = `Helper Performance Report — ${helper.name}`;
+  const lbl = getCachedHelperLabel();
+  const title = `${lbl} Performance Report — ${helper.name}`;
 
   const kpisSummary = [
-    `<strong>Helper:</strong> ${helper.name} (${helper.phone || 'No Phone'}) &nbsp;|&nbsp; <strong>Type:</strong> ${helper.helperType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper'} &nbsp;|&nbsp; <strong>Period:</strong> ${periodLabel || 'All Time'}`,
+    `<strong>${lbl}:</strong> ${helper.name} (${helper.phone || 'No Phone'}) &nbsp;|&nbsp; <strong>Type:</strong> ${helper.helperType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${lbl}`} &nbsp;|&nbsp; <strong>Period:</strong> ${periodLabel || 'All Time'}`,
     `<strong>Total Orders:</strong> ${metrics.totalOrders} &nbsp;|&nbsp; <strong>Delivered:</strong> ${metrics.deliveredOrders} &nbsp;|&nbsp; <strong>Late Orders:</strong> ${metrics.lateOrders} &nbsp;|&nbsp; <strong>Cancelled:</strong> ${metrics.cancelledOrders}`,
     `<strong>Success Rate:</strong> ${metrics.deliverySuccessRate}% &nbsp;|&nbsp; <strong>Failure Rate:</strong> ${metrics.failureRate}% &nbsp;|&nbsp; <strong>Avg Orders/Day:</strong> ${metrics.avgOrdersPerActiveDay}`,
     `<strong>Avg Accepting Time:</strong> ${metrics.avgAcceptingTimeFormatted} &nbsp;|&nbsp; <strong>Avg Delivery Time:</strong> ${metrics.avgDeliveryTimeFormatted} &nbsp;|&nbsp; <strong>Partner Store Orders:</strong> ${metrics.storeOrdersCount} (${metrics.storeOrdersPercent}%)`,
@@ -1073,12 +1087,13 @@ export function exportFleetComparisonToCSV(
   allFeedbacks: OrderFeedback[],
   periodLabel = 'All Time'
 ): void {
+  const lbl = getCachedHelperLabel();
   const headers = [
     '#',
-    'Helper Name',
+    `${lbl} Name`,
     'Phone',
     'NID #',
-    'Helper Type',
+    `${lbl} Type`,
     'Status',
     'Total Orders Assigned',
     'Delivered Orders',
@@ -1110,7 +1125,7 @@ export function exportFleetComparisonToCSV(
       h.name,
       h.phone || 'N/A',
       h.nid || 'N/A',
-      h.helperType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper',
+      h.helperType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${getCachedHelperLabel()}`,
       h.status || 'APPROVED',
       m.totalOrders,
       m.deliveredOrders,

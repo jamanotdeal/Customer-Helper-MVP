@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { fallbackStore } from '@/lib/firebase';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   MapPin,
   Phone,
@@ -21,6 +22,7 @@ interface HelperCenterPageProps {
 }
 
 export const HelperCenterPage: React.FC<HelperCenterPageProps> = ({ onBack }) => {
+  const { label: helperLabel } = useHelperLabel();
   const [p, setP] = useState(fallbackStore.pricingSettings);
 
   useEffect(() => {
@@ -73,7 +75,7 @@ export const HelperCenterPage: React.FC<HelperCenterPageProps> = ({ onBack }) =>
           <div className="inline-flex items-center justify-center w-16 h-16 rounded-3xl bg-white/15 border border-white/30 mb-4 backdrop-blur-sm">
             <HeartHandshake className="w-8 h-8 text-white" />
           </div>
-          <h1 className="text-2xl font-extrabold text-white mb-1">Helper Center</h1>
+          <h1 className="text-2xl font-extrabold text-white mb-1">{helperLabel} Center</h1>
           <p className="text-emerald-200 text-sm font-medium">আমাদের অফিস ও যোগাযোগের তথ্য</p>
         </div>
       </div>

@@ -15,6 +15,7 @@ import { Compass, Map as MapIcon, Layers, Clock, MapPin, Bike, Navigation, Refre
 import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { getSpiderfiedCoordinates, setupMarkerHoverElevation } from '@/utils/mapMarkerUtils';
 import { isOrderFromStore } from '@/utils/orderUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 export const ExploreHelperView: React.FC = () => {
   // Leaflet consumes the drag itself, so the native pull gesture must be
@@ -22,6 +23,7 @@ export const ExploreHelperView: React.FC = () => {
   usePullToRefreshLock();
   const { user, openAuthModal } = useAuth();
   const { showAlert, showConfirm } = useModal();
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
   const [viewMode, setViewMode] = useState<'LIST' | 'MAP'>('LIST');
   const [unacceptedOrders, setUnacceptedOrders] = useState<Order[]>([]);
   const [activeOrdersCount, setActiveOrdersCount] = useState(0);
@@ -105,7 +107,7 @@ export const ExploreHelperView: React.FC = () => {
         onBlocked: () =>
           showAlert(
             'অ্যাকাউন্ট সাময়িকভাবে স্থগিত (Account Suspended)',
-            'আপনার হেলপার অ্যাকাউন্টটি স্থগিত করা হয়েছে। নতুন অর্ডার গ্রহণ বা সেবা দেওয়া সাময়িকভাবে বন্ধ আছে।',
+            `আপনার ${helperLabel} অ্যাকাউন্টটি স্থগিত করা হয়েছে। নতুন অর্ডার গ্রহণ বা সেবা দেওয়া সাময়িকভাবে বন্ধ আছে।`,
             'error'
           ),
       },
@@ -373,14 +375,14 @@ export const ExploreHelperView: React.FC = () => {
                 ? 'অর্ডারটি বাতিল করা হয়েছে'
                 : isCompleted
                 ? 'অর্ডারটি সম্পন্ন হয়েছে'
-                : 'অর্ডারটি ইতিমধ্যে অন্য একজন হেলপার গ্রহণ করেছেন'}
+                : `অর্ডারটি ইতিমধ্যে অন্য একজন ${helperLabel} গ্রহণ করেছেন`}
             </h2>
             <p className="text-gray-500 text-sm mb-6">
               {isCanceled
                 ? 'This order has been canceled.'
                 : isCompleted
                 ? 'This order has already been completed.'
-                : 'This order is already accepted by another helper.'}
+                : `This order is already accepted by another ${helperLower}.`}
             </p>
             <button
               onClick={() => setSelectedOrderId(null)}

@@ -17,6 +17,7 @@ import { requestNativePushPermission } from '@/lib/native';
 import { BlockedUserModal } from './BlockedUserModal';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
 import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
+import { formatHelperText } from '@/lib/helperLabel';
 
 interface RequestComposerProps {
   onOrderCreated: (order: Order) => void;
@@ -697,9 +698,10 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
       }
 
       // Show admin-configured confirmation message modal
-      const confirmMsg =
+      const confirmMsg = formatHelperText(
         fallbackStore.pricingSettings.orderConfirmationMessage ||
-        'আমরা আপনার অনুরোধটি পেয়েছি। শীঘ্রই একজন হেলপার গ্রহণ করবেন।';
+          'আমরা আপনার অনুরোধটি পেয়েছি। শীঘ্রই একজন হেলপার গ্রহণ করবেন।'
+      );
       await showAlert('ধন্যবাদ!', confirmMsg, 'success');
 
       // Redirect user to order details page when they click the modal button

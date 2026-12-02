@@ -3,12 +3,12 @@ import { Metadata } from 'next';
 export const SEO_DATA: Record<string, { title: string; description: string; keywords: string }> = {
   'bazar-sodai korte hobe': {
     title: 'বাজার-সদাই ও কাঁচাবাজার ডেলিভারি সার্ভিস | Jamanot',
-    description: 'আপনার নিত্যদিনের কাঁচাবাজার, বাজার-সদাই ও গ্রোসারি সরাসরি আপনার দরজায় পৌঁছে দিতে নিয়োজিত আছেন জামানত হেলপার।',
+    description: 'আপনার নিত্যদিনের কাঁচাবাজার, বাজার-সদাই ও গ্রোসারি সরাসরি আপনার দরজায় পৌঁছে দিতে নিয়োজিত আছেন জামানত এজেন্ট।',
     keywords: 'বাজার, সদাই, গ্রোসারি ডেলিভারি, কাঁচাবাজার, জামানত, Jamanot Bazar, Grocery Delivery',
   },
   'khabar ante hobe': {
     title: 'রেস্টুরেন্ট ও ঘরের গরম খাবার ডেলিভারি | Jamanot',
-    description: 'পছন্দের রেস্টুরেন্ট বা ঘরের তৈরি গরম খাবার সহজে ও দ্রুত সময়ে আপনার ঠিকানায় নিয়ে আসবে জামানত হেলপার।',
+    description: 'পছন্দের রেস্টুরেন্ট বা ঘরের তৈরি গরম খাবার সহজে ও দ্রুত সময়ে আপনার ঠিকানায় নিয়ে আসবে জামানত এজেন্ট।',
     keywords: 'খাবার ডেলিভারি, রেস্টুরেন্ট খাবার, গরম খাবার, জামানত ফুড, Food Delivery, Jamanot Food',
   },
   'medicine ante hobe': {
@@ -18,8 +18,8 @@ export const SEO_DATA: Record<string, { title: string; description: string; keyw
   },
   'zuta selai korte hobe': {
     title: 'জুতো সেলাই ও অন্যান্য পার্সোনাল এসিস্ট্যান্স | Jamanot',
-    description: 'জুতো সেলাই, লন্ড্রি বা যেকোনো গৃহস্থালি ফুটফরমাশ খাটার নির্ভরযোগ্য পার্সোনাল হেল্পার সার্ভিস।',
-    keywords: 'জুতো সেলাই, লন্ড্রি সার্ভিস, ফুটফরমাশ, জামানত হেল্পার, Personal Helper, Errands Service',
+    description: 'জুতো সেলাই, লন্ড্রি বা যেকোনো গৃহস্থালি ফুটফরমাশ খাটার নির্ভরযোগ্য পার্সোনাল এজেন্ট সার্ভিস।',
+    keywords: 'জুতো সেলাই, লন্ড্রি সার্ভিস, ফুটফরমাশ, জামানত এজেন্ট, Personal Agent, Errands Service',
   },
   'amar parcel recive kore dite hobe': {
     title: 'পার্সেল রিসিভ ও কুরিয়ার ডেলিভারি সার্ভিস | Jamanot',
@@ -27,16 +27,16 @@ export const SEO_DATA: Record<string, { title: string; description: string; keyw
     keywords: 'পার্সেল ডেলিভারি, ডকুমেন্ট ডেলিভারি, কুরিয়ার সার্ভিস, জামানত পার্সেল, Parcel Delivery',
   },
   'mix': {
-    title: 'মাল্টিপল ফুটফরমাশ ও পার্সোনাল হেল্পার | Jamanot',
-    description: 'বাজার, ওষুধ বা কুরিয়ার সব কাজ একসাথে করুন। জামানতের দক্ষ হেলপার আপনার সব প্রয়োজন মেটাতে প্রস্তুত।',
-    keywords: 'পার্সোনাল হেল্পার, ফুটফরমাশ, জামানত মাল্টিটাস্কিং, Personal Helper Bangladesh',
+    title: 'মাল্টিপল ফুটফরমাশ ও পার্সোনাল এজেন্ট | Jamanot',
+    description: 'বাজার, ওষুধ বা কুরিয়ার সব কাজ একসাথে করুন। জামানতের দক্ষ এজেন্ট আপনার সব প্রয়োজন মেটাতে প্রস্তুত।',
+    keywords: 'পার্সোনাল এজেন্ট, ফুটফরমাশ, জামানত মাল্টিটাস্কিং, Personal Agent Bangladesh',
   },
 };
 
 export const DEFAULT_SEO = {
   title: 'Jamanot — Ask. Relax. Done.',
-  description: 'Fast, minimalistic mobile-first personal helper service for on-demand nearby shopping, errands, parcel receiving and delivery.',
-  keywords: 'ব্যক্তিগত হেল্পার, পার্সোনাল এসিস্ট্যান্ট, অন-ডিমান্ড সার্ভিস, জামানত, Jamanot Helper, Personal Assistance',
+  description: 'Fast, minimalistic mobile-first personal agent service for on-demand nearby shopping, errands, parcel receiving and delivery.',
+  keywords: 'ব্যক্তিগত এজেন্ট, পার্সোনাল এসিস্ট্যান্ট, অন-ডিমান্ড সার্ভিস, জামানত, Jamanot Agent, Personal Assistance',
 };
 
 export function getSEOMetadataForService(serviceName?: string) {
@@ -57,7 +57,7 @@ export function getSEOMetadataForService(serviceName?: string) {
   return {
     title: `${serviceName} | Jamanot`,
     description: `জামানত অন-ডিমান্ড সার্ভিসের মাধ্যমে সহজে ও দ্রুত আপনার "${serviceName}" কাজটি সম্পন্ন করুন।`,
-    keywords: `${serviceName}, জামানত, Jamanot, অন-ডিমান্ড সার্ভিস, হেল্পার`,
+    keywords: `${serviceName}, জামানত, Jamanot, অন-ডিমান্ড সার্ভিস, এজেন্ট`,
   };
 }
 

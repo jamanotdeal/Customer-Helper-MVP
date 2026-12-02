@@ -4,6 +4,7 @@ import { X, Bike, Check, AlertCircle, Trash2, Edit3, CreditCard, Building2 } fro
 import { fallbackStore } from '@/lib/firebase';
 import { HelperApplication } from '@/types';
 import { AsyncButton } from './ui/AsyncButton';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface HelperApplicationModalProps {
   onClose: () => void;
@@ -11,6 +12,7 @@ interface HelperApplicationModalProps {
 
 export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ onClose }) => {
   const { user, submitHelperApplication, updateHelperApplication, cancelHelperApplication } = useAuth();
+  const { label: helperLabel } = useHelperLabel();
   
   // Check if user has an existing PENDING application
   const existingPendingApp = user
@@ -57,12 +59,12 @@ export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ 
 
   useEffect(() => {
     if (isStoreUser) {
-      setError('স্টোর ইউজার কখনো হেলপার হতে পারবেন না।');
+      setError(`স্টোর ইউজার কখনো ${helperLabel} হতে পারবেন না।`);
       return;
     }
 
     if (user?.isHelper) {
-      setSuccessMessage('আপনি ইতিমধ্যে একজন নিবন্ধিত হেলপার! হেলপার ভিউতে পাঠানো হচ্ছে...');
+      setSuccessMessage(`আপনি ইতিমধ্যে একজন নিবন্ধিত ${helperLabel}! ${helperLabel} ভিউতে পাঠানো হচ্ছে...`);
       setSubmitted(true);
       setTimeout(() => {
         onClose();
@@ -94,7 +96,7 @@ export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isStoreUser) {
-      setError('স্টোর ইউজার কখনো হেলপার হতে পারবেন না।');
+      setError(`স্টোর ইউজার কখনো ${helperLabel} হতে পারবেন না।`);
       return;
     }
     if (!legalName.trim() || !nid.trim() || !whatsapp.trim() || !fbProfile.trim()) {
@@ -109,7 +111,7 @@ export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ 
 
     // Check if user is already an approved helper
     if (user?.isHelper) {
-      setSuccessMessage('আপনি ইতিমধ্যে একজন নিবন্ধিত হেলপার! হেলপার ভিউতে রিডাইরেক্ট করা হচ্ছে...');
+      setSuccessMessage(`আপনি ইতিমধ্যে একজন নিবন্ধিত ${helperLabel}! ${helperLabel} ভিউতে রিডাইরেক্ট করা হচ্ছে...`);
       setSubmitted(true);
       setTimeout(() => {
         onClose();
@@ -205,7 +207,7 @@ export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ 
               {successMessage || 'আবেদন সফলভাবে সম্পন্ন হয়েছে!'}
             </h3>
             <p className="text-sm text-gray-600 mb-6">
-              আপনার ডেডিকেটেড হেলপার আবেদনের আপডেটটি অ্যাডমিন রিভিউ করছেন।
+              আপনার ডেডিকেটেড {helperLabel} আবেদনের আপডেটটি অ্যাডমিন রিভিউ করছেন।
             </p>
             <button
               onClick={onClose}
@@ -222,7 +224,7 @@ export const HelperApplicationModal: React.FC<HelperApplicationModalProps> = ({ 
               </div>
               <div>
                 <h3 className="text-lg font-extrabold text-gray-900">
-                  {existingPendingApp ? 'Update Dedicated Helper Application' : 'Become a Dedicated Helper'}
+                  {existingPendingApp ? `Update Dedicated ${helperLabel} Application` : `Become a Dedicated ${helperLabel}`}
                 </h3>
                 <p className="text-xs text-purple-700 font-semibold">
                   {existingPendingApp ? 'আপনার পেন্ডিং আবেদনের তথ্য সংশোধন বা বাতিল করতে পারেন' : 'ফুল-টাইম বা ডেডিকেটেড রাইডার হিসেবে সার্ভিস দেওয়ার আবেদন'}

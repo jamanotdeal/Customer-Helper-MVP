@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { HelperApplication, AllowedAreaPolygon } from '@/types';
 import { X, CheckCircle2, ShieldCheck, MapPin, Globe, AlertTriangle, Bike, Smartphone } from 'lucide-react';
 import { useModal } from '../CustomModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface ApproveHelperModalProps {
   application: HelperApplication;
@@ -21,6 +22,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
   onOpenAreaDrawer,
 }) => {
   const { showAlert } = useModal();
+  const { bn: helperBn } = useHelperLabel();
   const [selectedZoneIds, setSelectedZoneIds] = useState<string[]>(() => {
     if (application.preferredAreaId && existingAreas.some((a) => a.id === application.preferredAreaId)) {
       return [application.preferredAreaId];
@@ -57,7 +59,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
     if (!serveAllAreas && selectedZoneIds.length === 0) {
       showAlert(
         'জোন নির্ধারণ আবশ্যক',
-        'হেলপার অনুমোদন করতে অন্তত একটি সার্ভিস জোন (Service Zone) সিলেক্ট করা বাধ্যতামূলক। জোন ছাড়া হেলপার কোনো অর্ডার পাবেন না।',
+        `${helperBn('')} অনুমোদন করতে অন্তত একটি সার্ভিস জোন (Service Zone) সিলেক্ট করা বাধ্যতামূলক। জোন ছাড়া ${helperBn('')} কোনো অর্ডার পাবেন না।`,
         'warning'
       );
       return;
@@ -88,10 +90,10 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
             </div>
             <div>
               <h3 className="font-black text-base text-gray-900 leading-tight">
-                হেলপার অনুমোদন ও সার্ভিস জোন নির্ধারণ
+                {helperBn('')} অনুমোদন ও সার্ভিস জোন নির্ধারণ
               </h3>
               <p className="text-[11px] text-gray-500 font-medium">
-                অনুমোদনের পূর্বে হেলপারের জন্য নির্দিষ্ট সার্ভিস জোন নির্ধারণ করুন
+                অনুমোদনের পূর্বে {helperBn('এর')} জন্য নির্দিষ্ট সার্ভিস জোন নির্ধারণ করুন
               </p>
             </div>
           </div>
@@ -160,7 +162,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
             <div className="text-xs space-y-1">
               <p className="font-extrabold">জোন নির্ধারণ নীতি (Zone Policy):</p>
               <p className="text-[11px] leading-relaxed text-amber-800 font-medium">
-                হেলপারকে অবশ্যই অন্তত একটি জোনে অন্তর্ভুক্ত করতে হবে। হেলপার কেবল তার নির্ধারিত জোনের নতুন অর্ডারের নোটিফিকেশন ও লিস্ট দেখতে পাবেন। কোনো জোন নির্ধারণ না করলে হেলপার কোনো রিকোয়েস্ট পাবেন না।
+                {helperBn('কে')} অবশ্যই অন্তত একটি জোনে অন্তর্ভুক্ত করতে হবে। {helperBn('')} কেবল তার নির্ধারিত জোনের নতুন অর্ডারের নোটিফিকেশন ও লিস্ট দেখতে পাবেন। কোনো জোন নির্ধারণ না করলে {helperBn('')} কোনো রিকোয়েস্ট পাবেন না।
               </p>
             </div>
           </div>
@@ -201,7 +203,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
                   এখনো কোনো সার্ভিস জোন / সাব-এরিয়া তৈরি করা হয়নি!
                 </p>
                 <p className="text-[11px] text-gray-400 max-w-sm mx-auto">
-                  হেলপারকে জোনে অ্যাসাইন করতে প্রথমে Service Areas & Geofencing থেকে ম্যাপে এলাকা ড্র করুন।
+                  {helperBn('কে')} জোনে অ্যাসাইন করতে প্রথমে Service Areas & Geofencing থেকে ম্যাপে এলাকা ড্র করুন।
                 </p>
                 {onOpenAreaDrawer && (
                   <button
@@ -255,7 +257,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
                       <div className="flex items-center justify-between text-[10px] text-gray-500 font-bold pt-1.5 border-t border-gray-100">
                         <span>🗺️ {area.coordinates?.length || 0} vertices</span>
                         <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
-                          👥 {helpersCount} জন হেলপার
+                          👥 {helpersCount} জন {helperBn('')}
                         </span>
                       </div>
                     </div>
@@ -281,7 +283,7 @@ export const ApproveHelperModal: React.FC<ApproveHelperModalProps> = ({
                     🌐 উন্মুক্ত সার্ভিস (Serve All Areas - Global Coverage)
                   </span>
                   <span className="text-[10px] text-gray-500 font-medium block">
-                    নির্দিষ্ট কোনো জোন সীমাবদ্ধ না রেখে হেলপারকে সকল এলাকার অর্ডারের অনুমোদন দিন।
+                    নির্দিষ্ট কোনো জোন সীমাবদ্ধ না রেখে {helperBn('কে')} সকল এলাকার অর্ডারের অনুমোদন দিন।
                   </span>
                 </div>
               </label>

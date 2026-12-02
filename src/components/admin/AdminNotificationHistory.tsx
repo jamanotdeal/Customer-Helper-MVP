@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { fallbackStore } from '@/lib/firebase';
 import { useModal } from '../CustomModal';
 import { AppNotification, UserProfile } from '@/types';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   Bell,
   Send,
@@ -40,6 +41,7 @@ export const AdminNotificationHistory: React.FC<AdminNotificationHistoryProps> =
   onDuplicateNotification,
 }) => {
   const { showAlert, showConfirm } = useModal();
+  const { label: helperLabel, plural: helperPlural } = useHelperLabel();
 
   const [subView, setSubView] = useState<'ALL' | 'SCHEDULED' | 'SENT'>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -152,8 +154,8 @@ export const AdminNotificationHistory: React.FC<AdminNotificationHistoryProps> =
   const formatAudience = (userId: string) => {
     if (userId === 'all-helpers' || userId === 'helpers') {
       return {
-        label: 'Helpers Only (সকল হেলপার)',
-        shortLabel: 'Helpers',
+        label: `${helperPlural} Only (সকল ${helperLabel})`,
+        shortLabel: helperPlural,
         icon: UserCheck,
         bg: 'bg-emerald-50 text-emerald-700 border-emerald-200',
         badgeColor: 'bg-emerald-600',
@@ -482,7 +484,7 @@ export const AdminNotificationHistory: React.FC<AdminNotificationHistoryProps> =
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-xs font-bold text-gray-700 focus:outline-none focus:border-purple-600"
           >
             <option value="ALL">All Target Audiences</option>
-            <option value="HELPERS">Helpers Only</option>
+            <option value="HELPERS">{helperPlural} Only</option>
             <option value="CUSTOMERS">Customers Only</option>
             <option value="SEGMENT">Audience Segments</option>
             <option value="SPECIFIC">Single Specific Users</option>

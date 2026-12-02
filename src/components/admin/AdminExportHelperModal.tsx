@@ -12,6 +12,7 @@ import {
   isFeedbackNegative,
   HelperExportTarget,
 } from '@/lib/exportUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   X,
   Download,
@@ -69,6 +70,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
   defaultStartDate = '',
   defaultEndDate = '',
 }) => {
+  const { label: helperLabel, plural: helperPlural, lower: helperLower, lowerPlural: helperLowerPlural } = useHelperLabel();
   const [selectedHelperId, setSelectedHelperId] = useState<string>(initialHelperId || (helpers[0]?.id ?? ''));
   const [isExportAllFleet, setIsExportAllFleet] = useState<boolean>(false);
   const [helperSearch, setHelperSearch] = useState<string>('');
@@ -301,7 +303,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
               <FileSpreadsheet className="w-6 h-6 text-emerald-300" />
             </div>
             <div>
-              <h3 className="font-extrabold text-lg sm:text-xl tracking-tight">Export Helper Performance Sheet</h3>
+              <h3 className="font-extrabold text-lg sm:text-xl tracking-tight">Export {helperLabel} Performance Sheet</h3>
               <p className="text-xs text-emerald-200 font-medium">
                 Download comprehensive Excel / Sheet data & operations metrics
               </p>
@@ -330,7 +332,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
               }`}
             >
               <User className="w-4 h-4 text-emerald-600" />
-              <span>Single Selected Helper</span>
+              <span>Single Selected {helperLabel}</span>
             </button>
             <button
               type="button"
@@ -342,7 +344,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
               }`}
             >
               <Users className="w-4 h-4 text-emerald-600" />
-              <span>All Registered Helpers ({helpers.length})</span>
+              <span>All Registered {helperPlural} ({helpers.length})</span>
             </button>
           </div>
 
@@ -351,7 +353,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
             <div className="space-y-2">
               <label className="text-xs font-black uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
                 <Bike className="w-4 h-4 text-emerald-600" />
-                <span>Select Helper</span>
+                <span>Select {helperLabel}</span>
               </label>
 
               <div className="relative">
@@ -376,7 +378,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <span className="text-sm text-gray-400">Select a helper...</span>
+                    <span className="text-sm text-gray-400">Select a {helperLower}...</span>
                   )}
                   <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${isDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -391,7 +393,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
                           type="text"
                           value={helperSearch}
                           onChange={(e) => setHelperSearch(e.target.value)}
-                          placeholder="Search helper by name, phone, NID..."
+                          placeholder={`Search ${helperLower} by name, phone, NID...`}
                           className="w-full pl-9 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs font-medium text-gray-800 focus:outline-none focus:border-emerald-500"
                           autoFocus
                         />
@@ -400,7 +402,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
 
                     <div className="overflow-y-auto divide-y divide-gray-50 p-1">
                       {filteredHelpers.length === 0 ? (
-                        <p className="p-4 text-center text-xs text-gray-400 font-medium">No helpers found.</p>
+                        <p className="p-4 text-center text-xs text-gray-400 font-medium">No {helperLowerPlural} found.</p>
                       ) : (
                         filteredHelpers.map((h) => {
                           const isSelected = h.id === selectedHelperId;
@@ -680,7 +682,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
                           <div className="text-center py-5 text-gray-500 text-xs">
                             <CheckCircle2 className="w-7 h-7 text-emerald-500 mx-auto mb-1 opacity-80" />
                             <p className="font-bold text-gray-800">No Late Orders!</p>
-                            <p className="text-[11px] text-gray-400">All deliveries for this helper were completed on schedule.</p>
+                            <p className="text-[11px] text-gray-400">All deliveries for this {helperLower} were completed on schedule.</p>
                           </div>
                         ) : (
                           <div className="overflow-x-auto max-h-56 divide-y divide-gray-100 text-xs">
@@ -736,7 +738,7 @@ export const AdminExportHelperModal: React.FC<AdminExportHelperModalProps> = ({
                                 Cancelled Orders ({cancelledOrders.length})
                               </h4>
                               <p className="text-[11px] text-gray-500 font-medium">
-                                Orders cancelled after assignment to helper
+                                Orders cancelled after assignment to {helperLower}
                               </p>
                             </div>
                           </div>

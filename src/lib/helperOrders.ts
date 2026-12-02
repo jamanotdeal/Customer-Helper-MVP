@@ -3,6 +3,7 @@ import { fallbackStore } from './firebase';
 import { isHelperWithinOrderRadius } from './pricing';
 import { isHelperEligibleForOrder } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
+import { bnHelper } from './helperLabel';
 
 const ACTIVE_STATUSES = ['ACCEPTED', 'PURCHASED_EXECUTED', 'ON_THE_WAY', 'ARRIVED'];
 
@@ -82,8 +83,8 @@ export interface AcceptOrderUi {
 }
 
 const TAKEN_TITLE = 'দুঃখিত!';
-const TAKEN_MESSAGE =
-  'এই অর্ডারটি ইতিমধ্যে অন্য কোনো হেলপার গ্রহণ করেছেন অথবা এডমিন কর্তৃক অন্য কাউকে অ্যাসাইন করা হয়েছে।';
+const getTakenMessage = () =>
+  `এই অর্ডারটি ইতিমধ্যে অন্য কোনো ${bnHelper('')} গ্রহণ করেছেন অথবা এডমিন কর্তৃক অন্য কাউকে অ্যাসাইন করা হয়েছে।`;
 
 // ─── Claims in flight ────────────────────────────────────────────────────────
 // The claim is a round trip to the server, and on a poor connection it can take
@@ -172,7 +173,7 @@ async function runAccept(
   }
 
   if (!isOrderOpen(fallbackStore.orders.get(orderId))) {
-    await ui.showAlert(TAKEN_TITLE, TAKEN_MESSAGE, 'error');
+    await ui.showAlert(TAKEN_TITLE, getTakenMessage(), 'error');
     return 'taken';
   }
 
@@ -205,7 +206,7 @@ async function runAccept(
   setClaiming(orderId, false);
 
   if (outcome === 'taken') {
-    await ui.showAlert(TAKEN_TITLE, TAKEN_MESSAGE, 'error');
+    await ui.showAlert(TAKEN_TITLE, getTakenMessage(), 'error');
     return 'taken';
   }
   return 'accepted';

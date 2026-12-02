@@ -25,7 +25,7 @@ const notoSansBengali = Noto_Sans_Bengali({
 
 export const metadata: Metadata = {
   title: 'Jamanot — Ask. Relax. Done.',
-  description: 'Fast, minimalistic mobile-first personal helper service for on-demand nearby shopping, errands, parcel receiving and delivery.',
+  description: 'Fast, minimalistic mobile-first personal agent service for on-demand nearby shopping, errands, parcel receiving and delivery.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,

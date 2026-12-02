@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { Store, Calendar, ArrowRight, X, Clock, ShoppingCart, Sparkles, AlertCircle } from 'lucide-react';
 import { Shop, PricingSettings } from '@/types';
 import { getNextStoreOpeningTime } from '@/utils/scheduledOrders';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface StoreOffWarningModalProps {
   isOpen: boolean;
@@ -24,6 +25,7 @@ export const StoreOffWarningModal: React.FC<StoreOffWarningModalProps> = ({
   onOrderNowAnyStore,
   onCancel,
 }) => {
+  const { bn: helperBn } = useHelperLabel();
   if (!isOpen) return null;
 
   const storeNamesText = closedStoreNames.length > 0
@@ -89,7 +91,7 @@ export const StoreOffWarningModal: React.FC<StoreOffWarningModalProps> = ({
             <span>আপনি কি দোকান খোলার সময়ের জন্য শিডিউল করতে চান?</span>
           </p>
           <p className="text-gray-600 text-[11px] leading-relaxed">
-            শিডিউল করলে নির্ধারিত সময়ে আপনার অর্ডারটি স্বয়ংক্রিয়ভাবে সক্রিয় হয়ে সার্ভারে পাঠানো হবে এবং হেলপারদের অ্যাসাইন করা হবে। এমনকি অ্যাপ থেকে বের হয়ে গেলেও সঠিক সময়ে অর্ডার কার্যকর হবে।
+            শিডিউল করলে নির্ধারিত সময়ে আপনার অর্ডারটি স্বয়ংক্রিয়ভাবে সক্রিয় হয়ে সার্ভারে পাঠানো হবে এবং {helperBn('দের')} অ্যাসাইন করা হবে। এমনকি অ্যাপ থেকে বের হয়ে গেলেও সঠিক সময়ে অর্ডার কার্যকর হবে।
           </p>
         </div>
 

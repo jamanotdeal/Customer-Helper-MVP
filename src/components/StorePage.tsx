@@ -13,6 +13,7 @@ import { hapticFeedback } from '@/lib/native';
 import { calculateEstimatedFee, calculateDistanceKm } from '@/lib/pricing';
 import { useCart } from '@/context/CartContext';
 import { CartSummaryDrawer } from './CartSummaryDrawer';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   ArrowLeft,
   Store,
@@ -50,6 +51,7 @@ export const StorePage: React.FC<StorePageProps> = ({
   onBack,
   onOrderCreated,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const { user, openAuthModal } = useAuth();
   const { showAlert } = useModal();
 
@@ -347,7 +349,7 @@ export const StorePage: React.FC<StorePageProps> = ({
               <p className="text-sm font-black text-amber-950">{shop.name}</p>
             </div>
             <p className="text-xs sm:text-[13px] font-bold text-amber-800 leading-snug">
-              পছন্দের পণ্য কার্টে যোগ করে এখনই অর্ডার করতে পারেন — হেলপার অন্য কোনো বিশ্বস্ত দোকান থেকে পণ্যগুলো সংগ্রহ করে পৌঁছে দেবে।
+              পছন্দের পণ্য কার্টে যোগ করে এখনই অর্ডার করতে পারেন — {helperLabel} অন্য কোনো বিশ্বস্ত দোকান থেকে পণ্যগুলো সংগ্রহ করে পৌঁছে দেবে।
             </p>
           </div>
         </div>

@@ -9,6 +9,8 @@ import { fallbackStore } from '@/lib/firebase';
 import { isOrderFromStore } from '@/utils/orderUtils';
 import { ServiceIcon, getServiceIconInfo } from './ServiceIcon';
 import { formatItemQuantityUnit } from '@/lib/itemUtils';
+import { getCachedHelperLabel } from '@/lib/helperLabel';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface OrderCardProps {
   order: Order;
@@ -26,12 +28,13 @@ interface OrderCardProps {
   defaultCollapsed?: boolean;
 }
 
-export const getStatusBadgeInfo = (status: OrderStatus) => {
+export const getStatusBadgeInfo = (status: OrderStatus, helperLabelOverride?: string) => {
+  const hl = helperLabelOverride || getCachedHelperLabel();
   switch (status) {
     case 'PENDING':
-      return { label: 'Pending Helper', color: 'bg-amber-100 text-amber-800 border-amber-200', icon: Clock };
+      return { label: `Pending ${hl}`, color: 'bg-amber-100 text-amber-800 border-amber-200', icon: Clock };
     case 'ACCEPTED':
-      return { label: 'Helper Assigned', color: 'bg-blue-100 text-blue-800 border-blue-200', icon: CheckCircle2 };
+      return { label: `${hl} Assigned`, color: 'bg-blue-100 text-blue-800 border-blue-200', icon: CheckCircle2 };
     case 'PURCHASED_EXECUTED':
       return { label: 'Purchased / Executed', color: 'bg-indigo-100 text-indigo-800 border-indigo-200', icon: PackageCheck };
     case 'ON_THE_WAY':
@@ -121,6 +124,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
   helperActiveView = false,
   defaultCollapsed,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const order = fallbackStore.resolveOrderLocations(rawOrder);
   const isCanceledOrder =
     order.status === 'CANCELED' ||
@@ -128,7 +132,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
     order.cancellationRequest?.status === 'APPROVED';
   const badge = isCanceledOrder
     ? { label: 'Cancelled', color: 'bg-red-100 text-red-700 border-red-200', icon: XCircle }
-    : getStatusBadgeInfo(order.status);
+    : getStatusBadgeInfo(order.status, helperLabel);
   const accent = isCanceledOrder
     ? {
         border: 'border-red-200',
@@ -588,7 +592,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
       : isCompleted
       ? { label: 'Completed', color: 'bg-gray-100 text-gray-700 border-gray-300', icon: CheckCircle2 }
       : order.status === 'PENDING'
-      ? { label: 'Pending Helper', color: 'bg-emerald-50 text-emerald-800 border-emerald-300 animate-pulse', icon: Clock }
+      ? { label: `Pending ${helperLabel}`, color: 'bg-emerald-50 text-emerald-800 border-emerald-300 animate-pulse', icon: Clock }
       : { ...badge, color: 'bg-emerald-100 text-emerald-800 border-emerald-300' };
 
     const CustomerBadgeIcon = customerBadge.icon;
@@ -642,7 +646,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
           {order.isBlockedUserOrder && isBlocked5MinsPassed && order.status === 'PENDING' && (
             <div className="mt-3 flex items-center gap-2 p-2.5 rounded-2xl bg-red-50 border border-red-200 animate-in fade-in duration-300">
               <UserX className="w-4 h-4 text-red-600 shrink-0" />
-              <span className="text-xs font-extrabold text-red-800 leading-tight flex-1">No available Helper found</span>
+              <span className="text-xs font-extrabold text-red-800 leading-tight flex-1">No available {helperLabel} found</span>
               <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold">
                 <AlertCircle className="w-2.5 h-2.5" />
                 <span>Not Found</span>
@@ -811,7 +815,7 @@ export const OrderCard: React.FC<OrderCardProps> = ({
             <div className={`flex items-center text-xs text-gray-600 space-x-2 py-2.5 px-3 rounded-2xl ${accent.locationBg} border mb-2`}>
               <div className="flex items-center space-x-1 min-w-0 flex-1">
                 <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span className="truncate">{order.pickupLocation?.address || 'Local Helper Area'}</span>
+                <span className="truncate">{order.pickupLocation?.address || `Local ${helperLabel} Area`}</span>
               </div>
               <div className="flex items-center space-x-1 shrink-0">
                 {distKm && (

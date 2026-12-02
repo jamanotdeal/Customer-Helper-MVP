@@ -5,6 +5,7 @@ import { fallbackStore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
 import { RewardPrize, RewardClaim, PricingSettings } from '@/types';
 import { useModal } from '../CustomModal';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   Coins,
   Gift,
@@ -30,6 +31,7 @@ import {
 
 export const AdminRewardsManager: React.FC = () => {
   const { showAlert, showConfirm } = useModal();
+  const { bn: helperBn } = useHelperLabel();
   const [activeSubTab, setActiveSubTab] = useState<'settings' | 'prizes' | 'claims'>('settings');
 
   // Settings State
@@ -383,7 +385,7 @@ export const AdminRewardsManager: React.FC = () => {
                 />
                 <p className="text-[11px] text-emerald-800">
                   {freeDeliveryDiscountPct === 100
-                    ? '১০০% সিলেক্ট করায় গ্রাহক সম্পূর্ণ ফ্রি ডেলিভারি পাবেন এবং হেলপারের ডেলিভারি ফি ইনপুট লক থাকবে।'
+                    ? `১০০% সিলেক্ট করায় গ্রাহক সম্পূর্ণ ফ্রি ডেলিভারি পাবেন এবং ${helperBn('এর')} ডেলিভারি ফি ইনপুট লক থাকবে।`
                     : `গ্রাহক ${freeDeliveryDiscountPct}% ডিসকাউন্ট পাবেন এবং বাকি অংশ ধার্য হবে।`}
                 </p>
               </div>

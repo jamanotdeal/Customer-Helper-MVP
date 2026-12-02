@@ -4,8 +4,10 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, Shield, Lock, Eye, FileText, Database, UserCheck, Mail } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 export default function PrivacyPolicy() {
+  const { label: helperLabel, plural: helperPlural, lower: helperLower, lowerPlural: helperLowerPlural } = useHelperLabel();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
       {/* Header Bar */}
@@ -85,10 +87,10 @@ export default function PrivacyPolicy() {
                   <strong className="text-gray-800">Order & Request Data:</strong> Items requested, missing item preferences, pickup shop details, special notes, and item prices.
                 </li>
                 <li>
-                  <strong className="text-gray-800">Location Data:</strong> Geographical coordinates (latitude/longitude) and delivery text addresses provided or detected via device location services to connect nearby helpers.
+                  <strong className="text-gray-800">Location Data:</strong> Geographical coordinates (latitude/longitude) and delivery text addresses provided or detected via device location services to connect nearby {helperLowerPlural}.
                 </li>
                 <li>
-                  <strong className="text-gray-800">Helper Verification Data:</strong> For users applying as helpers, we collect NID/Identity numbers, WhatsApp contact, Facebook profile link, vehicle details, and application status.
+                  <strong className="text-gray-800">{helperLabel} Verification Data:</strong> For users applying as {helperLowerPlural}, we collect NID/Identity numbers, WhatsApp contact, Facebook profile link, vehicle details, and application status.
                 </li>
               </ul>
             </section>
@@ -100,10 +102,10 @@ export default function PrivacyPolicy() {
               </div>
               <p>Your information is processed strictly for legitimate operational purposes:</p>
               <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
-                <li>To enable request creation, matching with nearby verified helpers, and order tracking.</li>
+                <li>To enable request creation, matching with nearby verified {helperLowerPlural}, and order tracking.</li>
                 <li>To calculate fair, dynamic delivery fees based on order cost and distance.</li>
-                <li>To facilitate direct communication (phone/WhatsApp) between customer and helper during active orders.</li>
-                <li>To process helper earnings, wallet balances, and withdrawal requests.</li>
+                <li>To facilitate direct communication (phone/WhatsApp) between customer and {helperLower} during active orders.</li>
+                <li>To process {helperLower} earnings, wallet balances, and withdrawal requests.</li>
                 <li>To send notification updates regarding order statuses and platform updates.</li>
               </ul>
             </section>
@@ -111,14 +113,14 @@ export default function PrivacyPolicy() {
             <section className="space-y-3">
               <div className="flex items-center space-x-2 font-bold text-gray-900 text-base sm:text-lg">
                 <FileText className="w-5 h-5 text-emerald-600" />
-                <h2>4. Data Sharing & Security</h2>
+                <h2>4. Data Sharing &amp; Security</h2>
               </div>
               <p>
                 We do <strong className="text-gray-800">never sell or rent</strong> your personal data to third parties. Information is shared strictly when required to fulfill services:
               </p>
               <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
                 <li>
-                  <strong className="text-gray-800">With Assigned Helpers:</strong> Your delivery address, item details, and contact number are visible to the assigned helper solely for order fulfillment.
+                  <strong className="text-gray-800">With Assigned {helperPlural}:</strong> Your delivery address, item details, and contact number are visible to the assigned {helperLower} solely for order fulfillment.
                 </li>
                 <li>
                   <strong className="text-gray-800">Cloud Infrastructure:</strong> Data is securely stored using Firebase Authentication and cloud databases with industry-standard encryption protocols.

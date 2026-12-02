@@ -6,6 +6,7 @@ import { matchesAnyField } from '@/lib/searchUtils';
 import { Shop, Order, ShopOrder, PricingSettings, HelperApplication, Wallet } from '@/types';
 import { calculateHelperCommission } from '@/lib/pricing';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import { HelperHistoryModal } from './HelperHistoryModal';
 import {
   X,
@@ -122,6 +123,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
 }) => {
   // Ensure full lifetime database is fully synced for 100% financial accuracy
   const lifetimeData = useAdminLifetimeData(isOpen);
+  const { label: helperLabel, bn: helperBn } = useHelperLabel();
 
   // Active Tab
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
@@ -432,7 +434,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
         if (!helperItem) {
           const user = fallbackStore.users.get(helperId);
           const app = appByUserId.get(helperId);
-          const name = user?.displayName || app?.legalName || app?.userName || `Helper (${helperId.slice(0, 6)})`;
+          const name = user?.displayName || app?.legalName || app?.userName || `${helperLabel} (${helperId.slice(0, 6)})`;
           const phone = user?.alternativePhone || app?.whatsapp || (user as any)?.phone || user?.email || '';
           const photoURL = user?.photoURL || (app as any)?.photoURL;
           const wallet = allWallets.get(helperId);
@@ -683,7 +685,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
               </span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              হেলপারদের পেব্যাক এবং শপ পেজের মতো স্টোরদের পেইড/আনপেইড অর্ডার হিসাব
+              {helperBn('দের')} পেব্যাক এবং শপ পেজের মতো স্টোরদের পেইড/আনপেইড অর্ডার হিসাব
             </p>
           </div>
 
@@ -775,7 +777,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
             }`}
           >
             <span className="text-[10px] uppercase font-bold text-indigo-300 tracking-wider block">
-              হেলপার পেব্যাক
+              {helperBn('')} পেব্যাক
             </span>
             <div className="text-base sm:text-xl font-black text-amber-300 mt-0.5">
               বাকি ৳{calculations.totalHelperPaybackRemaining.toLocaleString()}
@@ -818,7 +820,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
               }`}
             >
               <Bike className="w-3.5 h-3.5" />
-              <span>হেলপার পেব্যাক ({calculations.helpersList.length})</span>
+              <span>{helperBn('')} পেব্যাক ({calculations.helpersList.length})</span>
             </button>
 
             <button
@@ -942,7 +944,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
               </div>
               <div className="text-center">
                 <h4 className="text-xs sm:text-sm font-bold text-white">হিসাব ও ডেটা নিখুঁতভাবে সমন্বয় করা হচ্ছে...</h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">সবগুলো স্টোর ও হেলপারের লাইভ লেজার যাচাই করা হচ্ছে</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">সবগুলো স্টোর ও {helperBn('এর')} লাইভ লেজার যাচাই করা হচ্ছে</p>
               </div>
             </div>
           ) : (
@@ -953,7 +955,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
                   {filteredHelpers.length === 0 ? (
                     <div className="text-center py-12 text-slate-400">
                       <Bike className="w-9 h-9 mx-auto mb-2 opacity-40 text-slate-500" />
-                      <p className="text-xs font-bold">এই ফিল্টারে কোনো হেলপারের হিসাব পাওয়া যায়নি।</p>
+                      <p className="text-xs font-bold">এই ফিল্টারে কোনো {helperBn('এর')} হিসাব পাওয়া যায়নি।</p>
                     </div>
                   ) : (
                     filteredHelpers.map((h) => {
@@ -1061,7 +1063,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
                                   setSelectedHelperForDetails({ helperId: h.helperId, name: h.name });
                                 }}
                                 className="px-2 py-1.5 text-slate-300 hover:text-white bg-slate-700/60 hover:bg-slate-700 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold shrink-0"
-                                title="হেলপারের সম্পূর্ণ হিস্ট্রি ও বিস্তারিত প্রোফাইল দেখুন"
+                                title={`${helperBn('এর')} সম্পূর্ণ হিস্ট্রি ও বিস্তারিত প্রোফাইল দেখুন`}
                               >
                                 <span>বিস্তারিত</span>
                                 <ArrowRight className="w-3.5 h-3.5 text-indigo-400" />
@@ -1175,7 +1177,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
                               {isNonPartner ? (
                                 // Non-partner: show commission collected (stays with company via helper payback)
                                 <div className="text-left sm:text-right">
-                                  <span className="text-[9px] font-bold uppercase tracking-wider text-orange-400 block">কমিশন (হেলপার পেব্যাকে অন্তর্ভুক্ত)</span>
+                                  <span className="text-[9px] font-bold uppercase tracking-wider text-orange-400 block">কমিশন ({helperBn('')} পেব্যাকে অন্তর্ভুক্ত)</span>
                                   <div className="text-sm sm:text-base font-black text-orange-300">
                                     ৳{s.commissionEarned.toLocaleString()}
                                   </div>
@@ -1296,7 +1298,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
             <div className="flex items-center justify-between border-b border-slate-800 pb-2.5">
               <div className="flex items-center gap-2">
                 <Coins className="w-4 h-4 text-yellow-400" />
-                <h4 className="font-black text-sm text-white">হেলপার পেব্যাক গ্রহণ</h4>
+                <h4 className="font-black text-sm text-white">{helperBn('')} পেব্যাক গ্রহণ</h4>
               </div>
               <button
                 type="button"
@@ -1309,7 +1311,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
 
             <div className="text-xs bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/60 space-y-1">
               <div className="flex justify-between">
-                <span className="text-slate-400">হেলপার:</span>
+                <span className="text-slate-400">{helperBn('')}:</span>
                 <strong className="text-white">{recordingHelper.name}</strong>
               </div>
               <div className="flex justify-between text-amber-300 font-bold">

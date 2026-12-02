@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { TimePickerInput } from './TimePickerInput';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminCustomModalFormModalProps {
   modalToEdit?: AdminCustomModalConfig | null;
@@ -40,6 +41,7 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
   onClose,
   onSaved,
 }) => {
+  const { label: helperLabel, plural: helperPlural } = useHelperLabel();
   // 1. Modal Title (for admin only, never shown to customer)
   const [title, setTitle] = useState(modalToEdit?.title || '');
 
@@ -442,8 +444,8 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
               >
                 <option value="ALL">সকল ইউজার (Everyone / All Users)</option>
                 <option value="CUSTOMERS">শুধু কাস্টমার (Customers Only)</option>
-                <option value="HELPERS">সকল হেলপার (All Helpers)</option>
-                <option value="COMMUTER_HELPERS">কমিউটার হেলপার (Commuter Helpers Only)</option>
+                <option value="HELPERS">সকল {helperLabel} (All {helperPlural})</option>
+                <option value="COMMUTER_HELPERS">কমিউটার {helperLabel} (Commuter {helperPlural} Only)</option>
                 <option value="DEDICATED_HELPERS">ডেডিকেটেড রাইডার (Dedicated Riders Only)</option>
                 <option value="LOGGED_IN">লগইন করা ব্যবহারকারী (Logged-In Users)</option>
                 <option value="LOGGED_OUT">লগআউট / অতিথি ভিজিটর (Logged-Out Users)</option>

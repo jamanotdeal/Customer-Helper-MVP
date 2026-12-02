@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { Calendar, Clock, X, Sparkles, AlertCircle } from 'lucide-react';
 import { PricingSettings } from '@/types';
 import { getNextPlatformOpeningTime } from '@/utils/scheduledOrders';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface PlatformClosedScheduleModalProps {
   isOpen: boolean;
@@ -18,6 +19,7 @@ export const PlatformClosedScheduleModal: React.FC<PlatformClosedScheduleModalPr
   onSchedule,
   onCancel,
 }) => {
+  const { bn: helperBn } = useHelperLabel();
   if (!isOpen) return null;
 
   const nextOpening = useMemo(() => {
@@ -83,7 +85,7 @@ export const PlatformClosedScheduleModal: React.FC<PlatformClosedScheduleModalPr
             <span>আপনি কি সার্ভিস খোলার সময়ের জন্য শিডিউল করতে চান?</span>
           </p>
           <p className="text-gray-600 text-[11px] leading-relaxed">
-            শিডিউল করলে নির্ধারিত সময়ে আপনার অর্ডারটি স্বয়ংক্রিয়ভাবে সক্রিয় হয়ে সার্ভারে পাঠানো হবে এবং হেলপারদের অ্যাসাইন করা হবে। এমনকি অ্যাপ থেকে বের হয়ে গেলেও সঠিক সময়ে অর্ডার কার্যকর হবে।
+            শিডিউল করলে নির্ধারিত সময়ে আপনার অর্ডারটি স্বয়ংক্রিয়ভাবে সক্রিয় হয়ে সার্ভারে পাঠানো হবে এবং {helperBn('দের')} অ্যাসাইন করা হবে। এমনকি অ্যাপ থেকে বের হয়ে গেলেও সঠিক সময়ে অর্ডার কার্যকর হবে।
           </p>
         </div>
 

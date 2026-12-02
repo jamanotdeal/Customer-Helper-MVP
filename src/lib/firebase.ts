@@ -74,6 +74,15 @@ import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
 import { getItemQuantityNum } from './itemUtils';
+import {
+  DEFAULT_HELPER_LABEL,
+  bnHelper,
+  clearHelperLabelLoginSession,
+  getCachedHelperLabel,
+  hasCachedHelperLabelForLogin,
+  normalizeHelperLabel,
+  setCachedHelperLabel,
+} from './helperLabel';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDSN_Q5PTgnL7nTm0Ni1yktCculx6jlRYY',
@@ -959,6 +968,9 @@ class FallbackStore {
   public coinTransactions: Map<string, CoinTransaction[]> = new Map();
   public serverAddresses: Map<string, ServerAddress> = new Map();
   public pricingSettings: PricingSettings = DEFAULT_PRICING_SETTINGS;
+  public helperDisplayName: string = getCachedHelperLabel();
+  private _helperLabelFetchPromise: Promise<string> | null = null;
+  private _helperLabelFetchedUidInMemory: string | null = null;
   public adminZoneFilter: string = 'ALL';
 
   public setAdminZoneFilter(zone: string) {
@@ -4966,7 +4978,7 @@ class FallbackStore {
       id: `sh-${startedMs}`,
       status: 'ACCEPTED' as const,
       timestamp: now,
-      actor: `Helper (${helper.displayName})`,
+      actor: `${getCachedHelperLabel()} (${helper.displayName})`,
       note,
     };
     const claim = (o: Order): Order => ({
@@ -5764,18 +5776,20 @@ class FallbackStore {
     let notifTitle = '';
     let notifBody = '';
 
+    const helperLabel = getCachedHelperLabel();
+    const bnPlain = bnHelper('');
     if (updated.status === 'ACCEPTED') {
       notifTitle = 'রিকোয়েস্ট একসেপ্ট করা হয়েছে!';
-      notifBody = `${updated.helperName || 'হেলপার'} আপনার অর্ডার #${updated.id} গ্রহণ করেছেন।`;
+      notifBody = `${updated.helperName || bnPlain} আপনার অর্ডার #${updated.id} গ্রহণ করেছেন।`;
     } else if (updated.status === 'PURCHASED_EXECUTED') {
-      notifTitle = 'Helper Purchasing/Executing your task.';
-      notifBody = `${updated.helperName || 'Helper'} is purchasing/executing your task right now. Please wait!`;
+      notifTitle = `${helperLabel} Purchasing/Executing your task.`;
+      notifBody = `${updated.helperName || helperLabel} is purchasing/executing your task right now. Please wait!`;
     } else if (updated.status === 'ON_THE_WAY') {
-      notifTitle = 'হেলপার আপনার পথে আছেন!';
-      notifBody = `${updated.helperName || 'হেলপার'} ডেলিভারি দিতে রওনা হয়েছেন।`;
+      notifTitle = `${bnPlain} আপনার পথে আছেন!`;
+      notifBody = `${updated.helperName || bnPlain} ডেলিভারি দিতে রওনা হয়েছেন।`;
     } else if (updated.status === 'ARRIVED') {
-      notifTitle = 'হেলপার আপনার ঠিকানায় পৌঁছেছেন!';
-      notifBody = `আপনার বাসার সামনে হেলপার উপস্থিত আছেন।`;
+      notifTitle = `${bnPlain} আপনার ঠিকানায় পৌঁছেছেন!`;
+      notifBody = `আপনার বাসার সামনে ${bnPlain} উপস্থিত আছেন।`;
     } else if (updated.status === 'DELIVERED') {
       notifTitle = 'অর্ডার সম্পন্ন হয়েছে!';
       notifBody = `ধন্যবাদ! আপনার অর্ডার #${updated.id} সফলভাবে ডেলিভারি হয়েছে।`;
@@ -5834,7 +5848,7 @@ class FallbackStore {
         id: coalescedNotifId('unassign', updated.id),
         userId: previousHelperId,
         title: 'অর্ডারটি আপনার কাছ থেকে সরানো হয়েছে',
-        body: `অর্ডার #${updated.id} এডমিন কর্তৃক ${updated.helperId ? 'অন্য একজন হেলপারকে দেওয়া হয়েছে' : 'আপনার কাছ থেকে সরিয়ে নেওয়া হয়েছে'}।`,
+        body: `অর্ডার #${updated.id} এডমিন কর্তৃক ${updated.helperId ? `অন্য একজন ${bnHelper('কে')} দেওয়া হয়েছে` : 'আপনার কাছ থেকে সরিয়ে নেওয়া হয়েছে'}।`,
         orderId: updated.id,
         read: false,
         createdAt: new Date().toISOString(),
@@ -5845,7 +5859,7 @@ class FallbackStore {
 
     // If helper changed (e.g. reassigned or assigned to a new helper), reassign existing shopOrders to the new helper
     if (updated.helperId && updated.helperId !== previousHelperId) {
-      this.reassignShopOrdersForOrder(orderId, updated.helperId, updated.helperName || 'Helper');
+      this.reassignShopOrdersForOrder(orderId, updated.helperId, updated.helperName || getCachedHelperLabel());
     }
 
     // Dynamic Notifications based on Order Status changes
@@ -6043,7 +6057,7 @@ class FallbackStore {
       (existing.deliveryLocation.address !== updated.deliveryLocation.address ||
         existing.pickupLocation?.address !== updated.pickupLocation?.address)
     ) {
-      const editorName = updated.lastEditedBy === 'helper' ? (updated.helperName || 'হেলপার') : 'এডমিন';
+      const editorName = updated.lastEditedBy === 'helper' ? (updated.helperName || bnHelper('')) : 'এডমিন';
       const isDeliveryChanged = existing.deliveryLocation.address !== updated.deliveryLocation.address;
       const isPickupChanged = existing.pickupLocation?.address !== updated.pickupLocation?.address;
       let changeText = '';
@@ -6374,7 +6388,8 @@ class FallbackStore {
       if (!shopOrder.paidAt) shopOrder.paidAt = new Date().toISOString();
       shopOrder.viewedByStore = true;
       if (!shopOrder.statusHistory || shopOrder.statusHistory.length === 0) {
-        shopOrder.statusHistory = [{ status: 'ACCEPTED', timestamp: new Date().toISOString(), actor: shopOrder.helperName || 'Helper', note: 'Helper ordered and bought items directly' }];
+        const helperLabel = getCachedHelperLabel();
+        shopOrder.statusHistory = [{ status: 'ACCEPTED', timestamp: new Date().toISOString(), actor: shopOrder.helperName || helperLabel, note: `${helperLabel} ordered and bought items directly` }];
       }
     }
 
@@ -6488,7 +6503,7 @@ class FallbackStore {
           id: coalescedNotifId('shop-order', shopOrder.id, Date.parse(shopOrder.createdAt) || Date.now()),
           userId: ownerUserId,
           title: `নতুন অর্ডার: ${shopOrder.helperName}`,
-          body: `হেলপার অর্ডার করেছেন: ${shopOrder.requestText.substring(0, 80)}`,
+          body: `${bnHelper('')} অর্ডার করেছেন: ${shopOrder.requestText.substring(0, 80)}`,
           orderId: shopOrder.parentOrderId,
           read: false,
           createdAt: new Date().toISOString(),
@@ -6630,7 +6645,7 @@ class FallbackStore {
           id: coalescedNotifId('shop-order-edit', shopOrderId),
           userId: editOwnerId,
           title: `অর্ডার এডিট করা হয়েছে: ${updated.helperName}`,
-          body: `হেলপার অর্ডার এডিট করেছেন: ${updated.requestText.substring(0, 80)}${updated.price !== existing.price ? ' (মূল্য পরিবর্তন করা হয়েছে)' : ''}`,
+          body: `${bnHelper('')} অর্ডার এডিট করেছেন: ${updated.requestText.substring(0, 80)}${updated.price !== existing.price ? ' (মূল্য পরিবর্তন করা হয়েছে)' : ''}`,
           orderId: updated.parentOrderId,
           read: false,
           createdAt: new Date().toISOString(),
@@ -6661,7 +6676,7 @@ class FallbackStore {
           id: coalescedNotifId('shop-order-delete', shopOrderId),
           userId: deleteOwnerId,
           title: `অর্ডার মুছে ফেলা হয়েছে: ${existing.helperName}`,
-          body: `হেলপার অর্ডারটি মুছে ফেলেছেন: ${existing.requestText.substring(0, 80)}`,
+          body: `${bnHelper('')} অর্ডারটি মুছে ফেলেছেন: ${existing.requestText.substring(0, 80)}`,
           orderId: existing.parentOrderId,
           read: false,
           createdAt: new Date().toISOString(),
@@ -6838,7 +6853,7 @@ class FallbackStore {
             so = {
               ...so,
               helperId: currentHelperId,
-              helperName: currentHelperName || so.helperName || 'Helper',
+              helperName: currentHelperName || so.helperName || getCachedHelperLabel(),
               updatedAt: new Date().toISOString(),
             };
             updatesToPersist.push(so);
@@ -7953,7 +7968,7 @@ class FallbackStore {
     this.walletTransactions.set(helperId, txs);
 
     const user = this.users.get(helperId);
-    const helperName = user?.displayName || 'Helper';
+    const helperName = user?.displayName || getCachedHelperLabel();
     const req: WithdrawalRequest = {
       id: `wd-manual-${Date.now()}`,
       helperId,
@@ -8930,6 +8945,88 @@ class FallbackStore {
     } catch (e: any) {
       console.warn('[Firestore] savePricingSettings note (saved locally):', e?.message || e);
     }
+  }
+
+  /**
+   * Fetches the admin-configured helper display name (e.g. "Agent") once on
+   * login and caches it in localStorage until the next login. Never attaches
+   * a realtime listener so server reads happen only on login.
+   */
+  public async fetchHelperDisplayNameOnLogin(uid: string, options?: { force?: boolean }): Promise<string> {
+    if (!uid) return getCachedHelperLabel();
+
+    // If a fetch for this uid is already in progress (e.g. login method +
+    // onAuthStateChanged firing together), reuse the single server request.
+    if (this._helperLabelFetchPromise && this._helperLabelFetchedUidInMemory === uid) {
+      return this._helperLabelFetchPromise;
+    }
+
+    // On normal page reloads while already logged in, return the cached value
+    // without touching Firestore.
+    if (!options?.force && hasCachedHelperLabelForLogin(uid)) {
+      const cached = getCachedHelperLabel();
+      this.helperDisplayName = cached;
+      return cached;
+    }
+
+    // If we just fetched for this uid during the current login flow, skip duplicate read.
+    if (this._helperLabelFetchedUidInMemory === uid && hasCachedHelperLabelForLogin(uid)) {
+      return getCachedHelperLabel();
+    }
+
+    this._helperLabelFetchedUidInMemory = uid;
+    let promise!: Promise<string>;
+    promise = (async () => {
+      try {
+        const ref = doc(db, 'settings', 'terminology');
+        const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
+        const raw = snap.exists() ? (snap.data()?.helperDisplayName as string | undefined) : undefined;
+        const resolved = normalizeHelperLabel(raw);
+        this.helperDisplayName = resolved;
+        setCachedHelperLabel(resolved, uid);
+        this.notify();
+        return resolved;
+      } catch (e: any) {
+        console.warn('[Firestore] fetchHelperDisplayNameOnLogin note (using cache):', e?.message || e);
+        const fallback = getCachedHelperLabel();
+        this.helperDisplayName = fallback;
+        return fallback;
+      } finally {
+        if (this._helperLabelFetchPromise === promise) {
+          this._helperLabelFetchPromise = null;
+        }
+      }
+    })();
+
+    this._helperLabelFetchPromise = promise;
+    return promise;
+  }
+
+  public resetHelperDisplayNameSession(): void {
+    this._helperLabelFetchedUidInMemory = null;
+    this._helperLabelFetchPromise = null;
+    clearHelperLabelLoginSession();
+  }
+
+  /**
+   * Saves the admin-configured helper display name to Firestore and updates
+   * the local cache immediately for the current session.
+   */
+  public async saveHelperDisplayName(rawLabel: string): Promise<string> {
+    const resolved = normalizeHelperLabel(rawLabel || DEFAULT_HELPER_LABEL);
+    this.helperDisplayName = resolved;
+    setCachedHelperLabel(resolved, this.currentUserId || undefined);
+    this.notify();
+    try {
+      await setDoc(
+        doc(db, 'settings', 'terminology'),
+        { helperDisplayName: resolved, updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
+    } catch (e: any) {
+      console.warn('[Firestore] saveHelperDisplayName note (saved locally):', e?.message || e);
+    }
+    return resolved;
   }
 
   public async addHelperAppAdmin(app: HelperApplication) {

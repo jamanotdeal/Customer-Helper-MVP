@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Ban, Lock, X, AlertTriangle } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminBlockModalProps {
   targetName: string;
@@ -16,6 +17,7 @@ export const AdminBlockModal: React.FC<AdminBlockModalProps> = ({
   onConfirm,
   onClose,
 }) => {
+  const { label: helperLabel } = useHelperLabel();
   const [note, setNote] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -58,7 +60,7 @@ export const AdminBlockModal: React.FC<AdminBlockModalProps> = ({
             </div>
             <div>
               <span className="px-2 py-0.5 rounded-full bg-white/20 text-rose-100 text-[10px] font-extrabold uppercase">
-                {targetType} Restriction
+                {targetType === 'Helper' ? helperLabel : targetType} Restriction
               </span>
               <h3 className="font-extrabold text-base md:text-lg text-white mt-0.5">
                 ব্লক নিশ্চিতকরণ ও অ্যাডমিন নোট

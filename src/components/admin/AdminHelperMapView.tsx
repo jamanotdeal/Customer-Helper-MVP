@@ -7,6 +7,7 @@ import { fetchRoadRoute } from '@/lib/routeUtils';
 import { getElapsedTime } from '@/lib/timeUtils';
 import { useSecondTick } from '@/hooks/useSecondTick';
 import { getPolygonCenter } from '@/lib/geofenceUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   Bike,
   Zap,
@@ -80,6 +81,7 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
   // Leaflet consumes the drag itself, so the native pull gesture must be
   // disarmed while this map is on screen.
   usePullToRefreshLock();
+  const { label: helperLabel, plural: helperPlural } = useHelperLabel();
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
   const tileLayerRef = useRef<any>(null);
@@ -320,8 +322,8 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
         const center = getPolygonCenter(area.coordinates);
         const isAllHelpers = area.allHelpersAssigned !== false && (!area.assignedHelperIds || area.assignedHelperIds.length === 0);
         const assignedCount = isAllHelpers
-          ? 'All Helpers'
-          : `${area.assignedHelperIds?.length || 0} Helpers`;
+          ? `All ${helperPlural}`
+          : `${area.assignedHelperIds?.length || 0} ${helperPlural}`;
 
         // Permanent clean label badge on polygon
         poly.bindTooltip(
@@ -416,7 +418,7 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
           ? 'linear-gradient(135deg, #f59e0b, #d97706)'
           : 'linear-gradient(135deg, #6366f1, #4f46e5)';
         const borderGlow = isDedicated ? '#f59e0b' : '#818cf8';
-        const typeLabel = isDedicated ? '⚡ Dedicated Rider' : '🚲 Commuter Helper';
+        const typeLabel = isDedicated ? '⚡ Dedicated Rider' : `🚲 Commuter ${helperLabel}`;
 
         const overlapBadgeHtml = hasOverlap
           ? `<span style="background:#f59e0b;color:#000;font-size:9px;font-weight:900;padding:1px 4px;border-radius:6px;margin-left:3px;">${overlapIndex}/${overlapCount}</span>`
@@ -426,7 +428,7 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
           <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; width: 180px; height: 75px;">
             <div style="background: ${badgeBg}; color: white; padding: 5px 10px; border-radius: 14px; border: 2px solid ${hasOverlap ? '#f59e0b' : 'white'}; box-shadow: 0 8px 20px rgba(0,0,0,0.6); display: flex; flex-direction: column; align-items: center; width: 165px; text-align: center;">
               <div style="font-size: 11px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 150px; line-height: 1.2; display: flex; align-items: center; justify-content: center;">
-                ${helper.displayName || 'Helper'} ${overlapBadgeHtml}
+                ${helper.displayName || helperLabel} ${overlapBadgeHtml}
               </div>
               <div style="display: flex; align-items: center; gap: 4px; background: rgba(0,0,0,0.4); padding: 2px 6px; border-radius: 8px; font-size: 9.5px; font-weight: 800; margin-top: 2px;">
                 <span>${typeLabel}</span>
@@ -698,7 +700,7 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3 text-xs">
             <div className="bg-slate-800/80 p-2.5 rounded-2xl border border-slate-700/80">
-              <span className="text-[10px] text-slate-400 font-bold block uppercase">Helper Type</span>
+              <span className="text-[10px] text-slate-400 font-bold block uppercase">{helperLabel} Type</span>
               {onUpdateHelperType ? (
                 <select
                   value={selectedHelper.helperType || 'commuter'}
@@ -708,12 +710,12 @@ export const AdminHelperMapView: React.FC<AdminHelperMapViewProps> = ({
                   }}
                   className="mt-1 bg-slate-900 text-amber-300 font-extrabold text-xs rounded-lg px-2 py-1 border border-slate-600 focus:outline-none focus:ring-1 focus:ring-amber-500 w-full"
                 >
-                  <option value="commuter">🚲 Commuter Helper</option>
+                  <option value="commuter">🚲 Commuter {helperLabel}</option>
                   <option value="dedicated">⚡ Dedicated Rider</option>
                 </select>
               ) : (
                 <span className="font-extrabold text-amber-300">
-                  {selectedHelper.helperType === 'dedicated' ? '⚡ Dedicated Rider' : '🚲 Commuter Helper'}
+                  {selectedHelper.helperType === 'dedicated' ? '⚡ Dedicated Rider' : `🚲 Commuter ${helperLabel}`}
                 </span>
               )}
             </div>

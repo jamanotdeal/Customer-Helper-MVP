@@ -5,6 +5,7 @@ import { Order, Shop, ShopOrder } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { getItemQuantityNum } from '@/lib/itemUtils';
 import { PaginationControl } from './PaginationControl';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   X,
   Store,
@@ -41,6 +42,7 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
   onClose,
   onSelectOrder,
 }) => {
+  const { plural: helperPlural } = useHelperLabel();
   const getLocalYYYYMMDD = (d: Date = new Date()): string => {
     const year = d.getFullYear();
     const month = String(d.getMonth() + 1).padStart(2, '0');
@@ -311,7 +313,7 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
               }`}
             >
               <Users className="w-3.5 h-3.5 text-purple-700" />
-              <span>Based on Helpers ({helperGroups.length})</span>
+              <span>Based on {helperPlural} ({helperGroups.length})</span>
             </button>
             <button
               type="button"

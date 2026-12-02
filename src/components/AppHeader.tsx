@@ -13,6 +13,7 @@ import { RewardStoreModal, SingleCoinIcon } from './RewardStoreModal';
 import { ReferralModal } from './ReferralModal';
 import { fallbackStore } from '@/lib/firebase';
 import { hasHelperAnyZoneAssignment, isAreaAssignedToHelper } from '@/lib/geofenceUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 import { useModal } from './CustomModal';
 
@@ -24,6 +25,7 @@ interface AppHeaderProps {
 export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNavigate }) => {
   const { user, loading, activeMode, setActiveMode, enableCommuterHelperWithLocation, loginWithGoogle, openAuthModal, logout, activeStoreId, setActiveStoreId } = useAuth();
   const { showAlert, showPermissionModal, showConfirm } = useModal();
+  const { label: helperLabel } = useHelperLabel();
   const [showProfileMenu, setShowProfileMenu] = useState(false);
 
   // Google serves a generated letter-avatar for accounts with no photo, so
@@ -309,7 +311,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                           : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                           }`}
                       >
-                        {user.helperType === 'dedicated' ? '⚡ Dedicated Rider' : '🚲 Commuter Helper'}
+                        {user.helperType === 'dedicated' ? '⚡ Dedicated Rider' : `🚲 Commuter ${helperLabel}`}
                       </span>
                       <span className="text-[10px] text-gray-500 font-extrabold">
                         (Max {fallbackStore.pricingSettings.helperActiveOrderLimit ?? 5} active)
@@ -531,9 +533,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                           <div className="flex items-center space-x-2.5">
                             <Bike className="w-5 h-5 text-emerald-600" />
                             <div>
-                              <div className="text-sm font-semibold">Helper Mode</div>
+                              <div className="text-sm font-semibold">{helperLabel} Mode</div>
                               <div className="text-[11px] text-gray-500 font-normal">
-                                {user.helperType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper'} • Accept requests & earn
+                                {user.helperType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${helperLabel}`} • Accept requests &amp; earn
                               </div>
                             </div>
                           </div>
@@ -548,7 +550,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                             <div className="flex items-center space-x-2.5">
                               <Clock className="w-5 h-5 text-amber-600 animate-pulse" />
                               <div>
-                                <div className="text-sm font-semibold">Become Helper</div>
+                                <div className="text-sm font-semibold">Become {helperLabel}</div>
                                 <div className="text-[11px] text-amber-700 font-semibold">আবেদন পর্যালোচনাধীন...</div>
                               </div>
                             </div>
@@ -561,7 +563,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                             <div className="flex items-center space-x-2.5">
                               <PlusCircle className="w-5 h-5 text-emerald-500" />
                               <div>
-                                <div className="text-sm font-semibold">Become Helper</div>
+                                <div className="text-sm font-semibold">Become {helperLabel}</div>
                                 <div className="text-[11px] text-red-500 font-semibold">আবেদন প্রত্যাখ্যাত — পুনরায় আবেদন করুন</div>
                               </div>
                             </div>
@@ -575,8 +577,8 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                             <div className="flex items-center space-x-2.5">
                               <PlusCircle className="w-5 h-5 text-emerald-500" />
                               <div>
-                                <div className="text-sm font-semibold">Become Helper</div>
-                                <div className="text-[11px] text-gray-500 font-normal">রাইডার/হেলপার হয়ে আয় করুন</div>
+                                <div className="text-sm font-semibold">Become {helperLabel}</div>
+                                <div className="text-[11px] text-gray-500 font-normal">রাইডার/{helperLabel} হয়ে আয় করুন</div>
                               </div>
                             </div>
                           </button>
@@ -655,7 +657,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ onOpenNotifications, onNav
                     <div className="flex items-center space-x-2.5">
                       <HeartHandshake className="w-5 h-5 text-emerald-600" />
                       <div>
-                        <div className="text-sm font-semibold">Helper Center</div>
+                        <div className="text-sm font-semibold">{helperLabel} Center</div>
                         <div className="text-[11px] text-gray-500 font-normal">অফিস ও যোগাযোগের তথ্য</div>
                       </div>
                     </div>

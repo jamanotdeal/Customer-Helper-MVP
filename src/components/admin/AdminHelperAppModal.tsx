@@ -5,6 +5,7 @@ import { HelperApplication, UserProfile } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { useModal } from '../CustomModal';
 import { X, User, Phone, Mail, Award, CheckCircle, Search, CreditCard, Building2 } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminHelperAppModalProps {
   application?: HelperApplication | null;
@@ -20,6 +21,7 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
   onSaved,
 }) => {
   const { showAlert } = useModal();
+  const { label: helperLabel, lower: helperLower, bn: helperBn } = useHelperLabel();
   const isEdit = !!application;
 
   const [userId, setUserId] = useState(application?.userId || '');
@@ -148,14 +150,14 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
           bankBranch: bankBranch.trim() || undefined,
         });
       }
-      showAlert('Success', 'Helper application & profile updated successfully.', 'success');
+      showAlert('Success', `${helperLabel} application & profile updated successfully.`, 'success');
     } else {
       // Check if user already has an application
       const existingApp = Array.from(fallbackStore.helperApplications.values()).find(
         (a) => a.userId === userId
       );
       if (existingApp) {
-        showAlert('Error', 'This user already has a helper application record.', 'error');
+        showAlert('Error', `This user already has a ${helperLower} application record.`, 'error');
         return;
       }
 
@@ -201,7 +203,7 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
         });
       }
 
-      showAlert('Success', 'Helper application created successfully.', 'success');
+      showAlert('Success', `${helperLabel} application created successfully.`, 'success');
     }
 
     onSaved();
@@ -218,9 +220,9 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
               <Award className="w-5 h-5 text-purple-200" />
             </div>
             <div>
-              <h3 className="font-extrabold text-base">{isEdit ? 'Edit Helper Application' : 'Create Helper Application'}</h3>
+              <h3 className="font-extrabold text-base">{isEdit ? `Edit ${helperLabel} Application` : `Create ${helperLabel} Application`}</h3>
               <p className="text-xs text-purple-200">
-                {isEdit ? `Application ID: #${application.id}` : 'Fill in registration details for a helper'}
+                {isEdit ? `Application ID: #${application.id}` : `Fill in registration details for a ${helperLower}`}
               </p>
             </div>
           </div>
@@ -452,10 +454,10 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
               </div>
               <div>
                 <h4 className="text-xs font-black text-gray-900">
-                  Helper Payment Receiving Accounts (পেমেন্ট একাউন্ট)
+                  {helperLabel} Payment Receiving Accounts (পেমেন্ট একাউন্ট)
                 </h4>
                 <p className="text-[11px] text-gray-500 font-medium">
-                  গ্রাহক যাতে সরাসরি হেলপারকে পেমেন্ট করতে পারে, সেজন্য একাউন্ট সেট করুন
+                  গ্রাহক যাতে সরাসরি {helperBn('কে')} পেমেন্ট করতে পারে, সেজন্য একাউন্ট সেট করুন
                 </p>
               </div>
             </div>
@@ -566,7 +568,7 @@ export const AdminHelperAppModal: React.FC<AdminHelperAppModalProps> = ({
               <option value="REJECTED">REJECTED</option>
             </select>
             <p className="text-[11px] text-gray-400 mt-1">
-              Approving here automatically updates the user's role and grants helper privileges.
+              Approving here automatically updates the user&apos;s role and grants {helperLower} privileges.
             </p>
           </div>
 

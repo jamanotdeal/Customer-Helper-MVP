@@ -40,6 +40,7 @@ import { useAuth } from '@/context/AuthContext';
 import { DraggableTabsContainer } from './DraggableTabsContainer';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 type PresetType = 'ALL_TIME' | 'TODAY' | 'YESTERDAY' | 'LAST_7' | 'LAST_30' | 'THIS_MONTH' | 'CUSTOM';
 
@@ -67,6 +68,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
   // Wallets and history here are summed over every order, withdrawal and
   // shop order, which the admin panel reads only when a view like this opens.
   const lifetimeData = useAdminLifetimeData();
+  const { label: helperLabel, plural: helperPlural, lower: helperLower, bn: helperBn } = useHelperLabel();
   // This user's wallet transactions are read when the screen opens (the admin
   // panel no longer loads an arbitrary 500 of everyone's at startup).
   const [, setTxVersion] = useState(0);
@@ -229,7 +231,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
     setRecordingPayback(false);
     setPaybackAmount('');
     setPaybackNote('');
-    showAlert('পেমেন্ট রেকর্ড সম্পন্ন', `হেলপারের পরিশোধিত ৳${amt} পেমেন্ট রেকর্ড করা হয়েছে।`, 'success');
+    showAlert('পেমেন্ট রেকর্ড সম্পন্ন', `${helperBn('এর')} পরিশোধিত ৳${amt} পেমেন্ট রেকর্ড করা হয়েছে।`, 'success');
     if (onUserUpdated) onUserUpdated();
   };
 
@@ -314,7 +316,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
     const roleLabel =
       newRole === 'customer' ? 'Customer'
         : newRole === 'store' ? 'Store'
-          : 'Helper';
+          : helperLabel;
 
     const confirmed = await showConfirm(
       'Account Type পরিবর্তন',
@@ -568,8 +570,8 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
       setUserAssignedAreas(convertServeAll ? [] : convertTargetAreas);
       setUserServeAllAreas(convertServeAll);
       showAlert(
-        'হেলপার অ্যাকাউন্টে রূপান্তর সম্পন্ন',
-        `${user?.displayName || 'ব্যবহারকারী'} এখন একজন Helper হিসেবে নিবন্ধিত এবং সার্ভিস জোন নির্ধারণ করা হয়েছে।`,
+        `${helperBn('')} অ্যাকাউন্টে রূপান্তর সম্পন্ন`,
+        `${user?.displayName || 'ব্যবহারকারী'} এখন একজন ${helperLabel} হিসেবে নিবন্ধিত এবং সার্ভিস জোন নির্ধারণ করা হয়েছে।`,
         'success'
       );
       setConvertingTargetRole(null);
@@ -729,7 +731,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                   </span>
                   {user.isHelper && (
                     <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 border border-indigo-400/30 font-extrabold text-[10px] uppercase">
-                      Helper
+                      {helperLabel}
                     </span>
                   )}
                 </div>
@@ -828,7 +830,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
               <span className="text-slate-700">|</span>
               <div className="flex items-center space-x-1.5">
                 <Bike className="w-3.5 h-3.5 text-indigo-400" />
-                <span>Running Helper Deliveries: </span>
+                <span>Running {helperLabel} Deliveries: </span>
                 <strong className={activeHelperOrders.length > 0 ? 'text-emerald-400 font-black' : 'text-slate-400 font-bold'}>
                   {activeHelperOrders.length > 0 ? `${activeHelperOrders.length} Active (#${activeHelperOrders[0].id})` : 'None'}
                 </strong>
@@ -1298,14 +1300,14 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               >
                                 <option value="customer">👤 Customer</option>
                                 <option value="store">🏪 Store</option>
-                                <option value="helper">🚲 Helper</option>
+                                <option value="helper">🚲 {helperLabel}</option>
                               </select>
                               {savingRole && (
                                 <span className="text-[10px] text-purple-600 font-bold animate-pulse">Saving...</span>
                               )}
                             </div>
                           </div>
-                          <p className="text-[10px] text-gray-400 mt-1">Changing account type updates the user's role and syncs their helper/store flags accordingly.</p>
+                          <p className="text-[10px] text-gray-400 mt-1">Changing account type updates the user&apos;s role and syncs their {helperLower}/store flags accordingly.</p>
                         </div>
                       </div>
                     )}
@@ -1316,7 +1318,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                     <div className="flex items-center justify-between">
                       <h4 className="font-extrabold text-xs text-slate-800 uppercase tracking-wider flex items-center space-x-1.5">
                         <Bike className="w-4 h-4 text-indigo-700" />
-                        <span>Helper Verification & Status</span>
+                        <span>{helperLabel} Verification & Status</span>
                       </h4>
                       {user.isEduVerified && (
                         <span className="inline-flex items-center gap-1 text-[10px] font-extrabold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full border border-blue-200">
@@ -1328,7 +1330,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
                     <div className="bg-white p-3 rounded-xl border border-slate-200 space-y-2">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-gray-700">Helper Sub-Type Status:</span>
+                        <span className="font-bold text-gray-700">{helperLabel} Sub-Type Status:</span>
                         <select
                           value={user.helperType || 'commuter'}
                           onChange={async (e) => {
@@ -1343,12 +1345,12 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               });
                             }
 
-                            showAlert('স্ট্যাটাস আপডেট', `হেলপার স্ট্যাটাস ${newType === 'dedicated' ? 'Dedicated Helper' : 'Commuter Helper'} হিসেবে পরিবর্তন করা হয়েছে।`, 'success');
+                            showAlert('স্ট্যাটাস আপডেট', `${helperBn('')} স্ট্যাটাস ${newType === 'dedicated' ? `Dedicated ${helperLabel}` : `Commuter ${helperLabel}`} হিসেবে পরিবর্তন করা হয়েছে।`, 'success');
                             if (onUserUpdated) onUserUpdated();
                           }}
                           className="px-2.5 py-1 bg-slate-100 border border-slate-300 rounded-lg text-xs font-extrabold text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
                         >
-                          <option value="commuter">🚲 Commuter Helper</option>
+                          <option value="commuter">🚲 Commuter {helperLabel}</option>
                           <option value="dedicated">⚡ Dedicated Rider</option>
                         </select>
                       </div>
@@ -1366,7 +1368,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                         </p>
                       </div>
                     ) : (
-                      <p className="text-gray-500 italic py-1">কোনো হেলপার রেজিস্ট্রেশন আবেদন জমা দেওয়া হয়নি।</p>
+                      <p className="text-gray-500 italic py-1">কোনো {helperBn('')} রেজিস্ট্রেশন আবেদন জমা দেওয়া হয়নি।</p>
                     )}
 
                     {/* Customer Feedback & Rider Rating Summary */}
@@ -1441,7 +1443,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               </span>
                             </div>
                             <p className="font-extrabold text-gray-900 mt-1">{ord.title || ord.items?.[0]?.name || 'Order'}</p>
-                            <p className="text-[11px] text-gray-600">Assigned Helper: {ord.helperName || 'Unassigned'}</p>
+                            <p className="text-[11px] text-gray-600">Assigned {helperLabel}: {ord.helperName || 'Unassigned'}</p>
                           </div>
                           <div className="flex items-center space-x-1.5 text-purple-900 font-extrabold">
                             <span>View Order</span>
@@ -1576,8 +1578,8 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                     <Bike className="w-10 h-10 mx-auto opacity-40" />
                     <p className="font-bold text-sm text-gray-700">
                       {activePreset === 'TODAY'
-                        ? 'আজকে এই হেলপারের কোনো ডেলিভারি কাজ নেই।'
-                        : 'নির্বাচিত সময়ে কোনো হেলপার ডেলিভারি নেই।'}
+                        ? `আজকে এই ${helperBn('এর')} কোনো ডেলিভারি কাজ নেই।`
+                        : `নির্বাচিত সময়ে কোনো ${helperBn('')} ডেলিভারি নেই।`}
                     </p>
                     {allHelperOrders.length > 0 && activePreset !== 'ALL_TIME' && (
                       <button
@@ -1656,7 +1658,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                         <span>Rider Cash Collection & Commission Ledger</span>
                       </h4>
                       <p className="text-[11px] text-slate-300 font-medium">
-                        যেহেতু হেলপার কাস্টমারের কাছ থেকে সরাসরি নগদ মূল্য (পণ্য ও ডেলিভারি ফি) সংগ্রহ করে, তাই হেলপারের কাছ থেকে প্লাটফর্ম কমিশন পাওনা থাকে।
+                        যেহেতু {helperBn('')} কাস্টমারের কাছ থেকে সরাসরি নগদ মূল্য (পণ্য ও ডেলিভারি ফি) সংগ্রহ করে, তাই {helperBn('এর')} কাছ থেকে প্লাটফর্ম কমিশন পাওনা থাকে।
                       </p>
 
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
@@ -1680,7 +1682,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
                       {/* Record Commission Payback Form */}
                       <form onSubmit={handleRecordPayback} className="p-4 bg-white/5 rounded-2xl border border-white/10 space-y-3">
-                        <h5 className="font-extrabold text-xs text-indigo-200">হেলপারের পরিশোধিত কমিশন রেকর্ড করুন (Record Payment from Rider):</h5>
+                        <h5 className="font-extrabold text-xs text-indigo-200">{helperBn('এর')} পরিশোধিত কমিশন রেকর্ড করুন (Record Payment from Rider):</h5>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
                             type="number"
@@ -1953,7 +1955,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           </p>
                           <p className="text-[11px] text-slate-400">
                             {user.isAdmin
-                              ? 'Admin সুবিধা তুলে নিলে ব্যবহারকারী সাধারণ Customer/Helper হবেন। অথবা Super Admin-এ উন্নীত করতে পারেন।'
+                              ? `Admin সুবিধা তুলে নিলে ব্যবহারকারী সাধারণ Customer/${helperLabel} হবেন। অথবা Super Admin-এ উন্নীত করতে পারেন।`
                               : 'Admin রোল দিলে ব্যবহারকারী Super Admin ব্যতীত বাকি সকল অপারেশনাল এবং অ্যানালিটিক্স কাজ করতে পারবেন।'}
                           </p>
                         </div>
@@ -1965,7 +1967,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                               className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition-all flex items-center space-x-1.5 whitespace-nowrap shadow-md cursor-pointer"
                             >
                               <Bike className="w-4 h-4 text-emerald-200" />
-                              <span>Convert to Helper</span>
+                              <span>Convert to {helperLabel}</span>
                             </button>
                             <button
                               type="button"
@@ -2001,7 +2003,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                                 className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition-all flex items-center space-x-1.5 whitespace-nowrap shadow-md cursor-pointer"
                               >
                                 <Bike className="w-4 h-4 text-emerald-200" />
-                                <span>Convert to Helper</span>
+                                <span>Convert to {helperLabel}</span>
                               </button>
                             ) : (
                               <button
@@ -2038,8 +2040,8 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                           </h4>
                           <p className="text-[11px] text-slate-400">
                             {user.isAdmin
-                              ? 'অ্যাডমিনকে নির্দিষ্ট জোনে অ্যাসাইন করলে তিনি শুধুমাত্র ঐ জোনের ডাটা (Orders, Helpers, Shops) দেখতে পাবেন।'
-                              : 'হেলপারকে নির্দিষ্ট জোনে অ্যাসাইন করুন। কোনো জোন না থাকলে হেলপার রিকোয়েস্ট পাবেন না।'}
+                              ? `অ্যাডমিনকে নির্দিষ্ট জোনে অ্যাসাইন করলে তিনি শুধুমাত্র ঐ জোনের ডাটা (Orders, ${helperPlural}, Shops) দেখতে পাবেন।`
+                              : `${helperBn('কে')} নির্দিষ্ট জোনে অ্যাসাইন করুন। কোনো জোন না থাকলে ${helperBn('')} রিকোয়েস্ট পাবেন না।`}
                           </p>
                         </div>
                       </div>
@@ -2242,7 +2244,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                     <span>User Labeling & Tags Management</span>
                   </h4>
                   <p className="text-gray-500">
-                    ব্যবহারকারীর প্রোফাইলে কাস্টম ট্যাগ/ব্যাজ যুক্ত করুন (যেমন: VIP, Trusted Helper, Verified, Frequent):
+                    ব্যবহারকারীর প্রোফাইলে কাস্টম ট্যাগ/ব্যাজ যুক্ত করুন (যেমন: VIP, Trusted {helperLabel}, Verified, Frequent):
                   </p>
 
                   <div className="flex flex-wrap gap-2 py-1">
@@ -2364,28 +2366,28 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                   <div className="p-4 rounded-2xl bg-white border border-gray-200 space-y-3">
                     <h4 className="font-extrabold text-xs text-gray-900 uppercase tracking-wider flex items-center space-x-1.5">
                       <Bike className="w-4 h-4 text-indigo-700" />
-                      <span>Helper Eligibility Management</span>
+                      <span>{helperLabel} Eligibility Management</span>
                     </h4>
                     <p className="text-gray-600">
-                      এই ব্যবহারকারী বর্তমানে একজন হেলপার (Helper)। আপনি চাইলে তার হেলপার যোগ্যতা/এলিজিবিলিটি বাতিল করতে পারেন।
+                      এই ব্যবহারকারী বর্তমানে একজন {helperBn('')} ({helperLabel})। আপনি চাইলে তার {helperBn('')} যোগ্যতা/এলিজিবিলিটি বাতিল করতে পারেন।
                     </p>
                     <button
                       onClick={async () => {
                         const confirmed = await showConfirm(
-                          'হেলপার যোগ্যতা বাতিল',
-                          `আপনি কি নিশ্চিত যে ${user.displayName}-এর হেলপার যোগ্যতা বাতিল করতে চান?`,
+                          `${helperBn('')} যোগ্যতা বাতিল`,
+                          `আপনি কি নিশ্চিত যে ${user.displayName}-এর ${helperBn('')} যোগ্যতা বাতিল করতে চান?`,
                           'হ্যাঁ, বাতিল করুন',
                           'ফিরে যান'
                         );
                         if (!confirmed) return;
                         await fallbackStore.removeHelperEligibility(user.uid);
-                        showAlert('সফল', 'হেলপার যোগ্যতা বাতিল করা হয়েছে।', 'success');
+                        showAlert('সফল', `${helperBn('')} যোগ্যতা বাতিল করা হয়েছে।`, 'success');
                         if (onUserUpdated) onUserUpdated();
                       }}
                       className="py-2.5 px-5 bg-orange-600 hover:bg-orange-700 text-white font-extrabold rounded-xl text-xs shadow-sm transition-all flex items-center space-x-1.5"
                     >
                       <Ban className="w-4 h-4" />
-                      <span>Remove Helper Eligibility</span>
+                      <span>Remove {helperLabel} Eligibility</span>
                     </button>
                   </div>
                 )}
@@ -2441,8 +2443,8 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                   <Bike className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-white">হেলপারে রূপান্তর ও জোন নির্ধারণ</h3>
-                  <p className="text-[11px] text-slate-400">Convert to Helper & Assign Zone</p>
+                  <h3 className="text-sm font-black text-white">{helperBn('এ')} রূপান্তর ও জোন নির্ধারণ</h3>
+                  <p className="text-[11px] text-slate-400">Convert to {helperLabel} & Assign Zone</p>
                 </div>
               </div>
               <button
@@ -2455,7 +2457,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
             </div>
 
             <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 text-xs text-emerald-200">
-              ব্যবহারকারী <strong>{user.displayName}</strong>-কে Helper রোলে রূপান্তর করা হবে। একই সাথে হেলপারের সার্ভিস জোন নির্ধারণ করুন।
+              ব্যবহারকারী <strong>{user.displayName}</strong>-কে {helperLabel} রোলে রূপান্তর করা হবে। একই সাথে {helperBn('এর')} সার্ভিস জোন নির্ধারণ করুন।
             </div>
 
             {/* Zone Selection Checklist */}
@@ -2536,7 +2538,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                 />
                 <div className="text-xs">
                   <span className="font-extrabold text-white block">🌐 উন্মুক্ত সকল জোন (Serve All Areas)</span>
-                  <span className="text-[10px] text-slate-400">এই হেলপার সকল এলাকার অর্ডার দেখতে পারবেন</span>
+                  <span className="text-[10px] text-slate-400">এই {helperBn('')} সকল এলাকার অর্ডার দেখতে পারবেন</span>
                 </div>
               </label>
             </div>

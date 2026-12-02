@@ -16,6 +16,7 @@ import { usePullToRefreshLock } from '@/hooks/usePullToRefreshLock';
 import { AsyncButton } from './ui/AsyncButton';
 import { compressImage, uploadImageIfInline, IMAGE_UPLOAD_FAILED_MESSAGE } from '@/lib/imageUtils';
 import { isExpiringImageUrl } from './ShopPhoto';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 const EXPIRING_PHOTO_MESSAGE =
   'ফেসবুক/ইনস্টাগ্রামের ছবির লিংক কয়েক দিন পর কাজ করা বন্ধ করে দেয়। ছবিটি ডাউনলোড করে "ডিভাইস থেকে ছবি আপলোড" দিয়ে যুক্ত করুন।';
@@ -31,6 +32,7 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
   // disarmed while this map is on screen.
   usePullToRefreshLock();
   const { user } = useAuth();
+  const { label: helperLabel } = useHelperLabel();
 
   const storeTypes = parseStoreTypes(fallbackStore.pricingSettings.storeTypes);
 
@@ -787,7 +789,7 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
                 <div>
                   <span className="text-xs font-extrabold text-purple-950 block">অর্ডার গ্রহণ করার ক্ষমতা (Receive Order)</span>
                   <span className="text-[10px] font-semibold text-purple-800 block">
-                    {canReceiveOrders ? 'হ্যাঁ - স্টোর অ্যাপের মাধ্যমে সরাসরি অর্ডার প্রসেস করতে পারবে' : 'না - এডমিন দ্বারা যুক্ত, হেলপার ম্যানুয়ালি স্ট্যাটাস ও প্রাইস পরিবর্তন করবে'}
+                    {canReceiveOrders ? 'হ্যাঁ - স্টোর অ্যাপের মাধ্যমে সরাসরি অর্ডার প্রসেস করতে পারবে' : `না - এডমিন দ্বারা যুক্ত, ${helperLabel} ম্যানুয়ালি স্ট্যাটাস ও প্রাইস পরিবর্তন করবে`}
                   </span>
                 </div>
                 <button

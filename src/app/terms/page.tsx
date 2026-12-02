@@ -4,8 +4,10 @@ import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, FileText, CheckCircle2, ShieldAlert, CreditCard, Scale, HelpCircle } from 'lucide-react';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 export default function TermsOfService() {
+  const { label: helperLabel, plural: helperPlural, lowerPlural: helperLowerPlural } = useHelperLabel();
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 flex flex-col">
       {/* Header Bar */}
@@ -52,7 +54,7 @@ export default function TermsOfService() {
               Terms of Service
             </h1>
             <p className="text-xs sm:text-sm text-gray-500 mt-2">
-              Last updated: August 2026 | Applies to all customers and helpers using Jamanot.
+              Last updated: August 2026 | Applies to all customers and {helperLowerPlural} using Jamanot.
             </p>
           </div>
 
@@ -74,14 +76,14 @@ export default function TermsOfService() {
                 <h2>2. Platform Services Overview</h2>
               </div>
               <p>
-                Jamanot connects customers requiring errand assistance, item purchasing, or local delivery with nearby independent helpers (&quot;Helpers&quot;). Jamanot acts as an intermediary platform facilitating request matching, live status tracking, and delivery communication.
+                Jamanot connects customers requiring errand assistance, item purchasing, or local delivery with nearby independent {helperLowerPlural} (&quot;{helperPlural}&quot;). Jamanot acts as an intermediary platform facilitating request matching, live status tracking, and delivery communication.
               </p>
             </section>
 
             <section className="space-y-3">
               <div className="flex items-center space-x-2 font-bold text-gray-900 text-base sm:text-lg">
                 <ShieldAlert className="w-5 h-5 text-emerald-600" />
-                <h2>3. Customer & Helper Responsibilities</h2>
+                <h2>3. Customer &amp; {helperLabel} Responsibilities</h2>
               </div>
               <p>Users must adhere to the following rules:</p>
               <ul className="list-disc pl-5 space-y-1.5 text-gray-600">
@@ -92,7 +94,7 @@ export default function TermsOfService() {
                   <strong className="text-gray-800">Prohibited Items:</strong> Requesting illegal items, controlled substances, hazardous materials, weapons, or unlawful goods is strictly prohibited.
                 </li>
                 <li>
-                  <strong className="text-gray-800">Helper Verification:</strong> Helpers must provide truthful information during registration, maintain professional conduct, and verify items with customers prior to purchase.
+                  <strong className="text-gray-800">{helperLabel} Verification:</strong> {helperPlural} must provide truthful information during registration, maintain professional conduct, and verify items with customers prior to purchase.
                 </li>
               </ul>
             </section>
@@ -100,20 +102,20 @@ export default function TermsOfService() {
             <section className="space-y-3">
               <div className="flex items-center space-x-2 font-bold text-gray-900 text-base sm:text-lg">
                 <CreditCard className="w-5 h-5 text-emerald-600" />
-                <h2>4. Pricing, Costs & Cash Settlements</h2>
+                <h2>4. Pricing, Costs &amp; Cash Settlements</h2>
               </div>
               <p>
-                Product costs are updated by helpers upon purchasing items. Delivery fees are determined dynamically based on product total value and distance. Customers agree to pay the total cost (Product Cost + Delivery Fee) upon successful delivery.
+                Product costs are updated by {helperLowerPlural} upon purchasing items. Delivery fees are determined dynamically based on product total value and distance. Customers agree to pay the total cost (Product Cost + Delivery Fee) upon successful delivery.
               </p>
             </section>
 
             <section className="space-y-3">
               <div className="flex items-center space-x-2 font-bold text-gray-900 text-base sm:text-lg">
                 <Scale className="w-5 h-5 text-emerald-600" />
-                <h2>5. Account Suspension & Liability</h2>
+                <h2>5. Account Suspension &amp; Liability</h2>
               </div>
               <p>
-                Jamanot reserves the right to suspend or terminate any user account (Customer or Helper) violating platform policies, engaging in fraudulent activity, or displaying inappropriate conduct. Jamanot is not liable for indirect damages or delays caused by third-party events beyond reasonable control.
+                Jamanot reserves the right to suspend or terminate any user account (Customer or {helperLabel}) violating platform policies, engaging in fraudulent activity, or displaying inappropriate conduct. Jamanot is not liable for indirect damages or delays caused by third-party events beyond reasonable control.
               </p>
             </section>
 

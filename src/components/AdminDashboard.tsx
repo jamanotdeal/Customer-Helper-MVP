@@ -129,6 +129,8 @@ import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
 import { AdminDateRange, rangeForPreset, rangeBoundsIso, isInRange, describeRange } from '@/lib/adminDateRange';
 import { matchesQuery, matchesAnyField } from '@/lib/searchUtils';
 import { SettingsAccordionSection } from './admin/SettingsAccordionSection';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
+import { DEFAULT_HELPER_LABEL } from '@/lib/helperLabel';
 import { compressImage, uploadImageIfInline, IMAGE_UPLOAD_FAILED_MESSAGE } from '@/lib/imageUtils';
 import { DEFAULT_STORE_TYPES, parseStoreTypes, DEFAULT_SERVICES, getStoreTypesForService, resolveShopStoreType, calculateHelperCommission } from '@/lib/pricing';
 import {
@@ -155,6 +157,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onClearInitialOrder,
 }) => {
   const { user: currentUser } = useAuth();
+  const {
+    label: helperLabel,
+    plural: helperPlural,
+    lower: helperLower,
+    lowerPlural: helperLowerPlural,
+    bn: helperBn,
+  } = useHelperLabel();
   const isSuperAdmin = currentUser?.isSuperAdmin === true;
   const isAdmin = currentUser?.isAdmin === true;
   const isNormalAdmin = isAdmin && !isSuperAdmin;
@@ -379,11 +388,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [googleAnalyticsId, setGoogleAnalyticsId] = useState<string>('');
   const [microsoftClarityId, setMicrosoftClarityId] = useState<string>('');
 
+  // Helper Display Name (cached once per login; admin configurable)
+  const [helperDisplayNameInput, setHelperDisplayNameInput] = useState<string>(DEFAULT_HELPER_LABEL);
+  useEffect(() => {
+    setHelperDisplayNameInput(helperLabel);
+  }, [helperLabel]);
+
   // Settings Tab Accordion State & Helpers
-  const [openSettingsSections, setOpenSettingsSections] = useState<Record<string, boolean>>({ limits: true });
+  const [openSettingsSections, setOpenSettingsSections] = useState<Record<string, boolean>>({
+    helper_terminology: true,
+    limits: true,
+  });
   const [settingsSearchQuery, setSettingsSearchQuery] = useState<string>('');
 
   const ALL_SETTINGS_SECTIONS = [
+    'helper_terminology',
     'limits',
     'analytics',
     'helper_routing',
@@ -426,10 +445,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const SETTINGS_SECTIONS_META: Record<string, { title: string; subtitle: string; keywords: string }> = {
+    helper_terminology: {
+      title: `${helperLabel} Display Name (ভূমিকার প্রদর্শিত নাম)`,
+      subtitle: `Customize the word shown everywhere instead of "Helper" (currently "${helperLabel}"). Fetched once on login & cached.`,
+      keywords: `helper agent display name label terminology role branding নাম পরিবর্তন ${helperLower} হেলপার`,
+    },
     limits: {
-      title: 'Max Active Orders per Helper',
-      subtitle: 'A helper cannot accept new requests once they hit this limit',
-      keywords: 'limit active orders helper concurrency সর্বোচ্চ অর্ডার সীমা',
+      title: `Max Active Orders per ${helperLabel}`,
+      subtitle: `A ${helperLower} cannot accept new requests once they hit this limit`,
+      keywords: `limit active orders helper ${helperLower} concurrency সর্বোচ্চ অর্ডার সীমা`,
     },
     analytics: {
       title: 'Third-party Analytics Integrations',
@@ -437,9 +461,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       keywords: 'analytics ga4 google clarity tracking id metrics থার্ড-পার্টি',
     },
     helper_routing: {
-      title: 'Commuter vs Dedicated Helper & Edu Email Settings',
-      subtitle: 'Education email domains, helper radius limit, delay, receiver rules',
-      keywords: 'commuter dedicated edu email domains radius delay admin accepted banner routing become helper সাইডবার',
+      title: `Commuter vs Dedicated ${helperLabel} & Edu Email Settings`,
+      subtitle: `Education email domains, ${helperLower} radius limit, delay, receiver rules`,
+      keywords: `commuter dedicated edu email domains radius delay admin accepted banner routing become helper ${helperLower} সাইডবার`,
     },
     map_region: {
       title: 'Map & Location Search Region Preference',
@@ -448,8 +472,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     },
     serving_areas: {
       title: 'Specific Serving Areas & Geofencing',
-      subtitle: 'Specific Serving Areas & Geofencing polygons in Helpers tab',
-      keywords: 'serving areas geofencing polygon boundaries zones helpers সার্ভিস এলাকা বাউন্ডারি',
+      subtitle: `Specific Serving Areas & Geofencing polygons in ${helperPlural} tab`,
+      keywords: `serving areas geofencing polygon boundaries zones helpers ${helperLowerPlural} সার্ভিস এলাকা বাউন্ডারি`,
     },
     manual_auth: {
       title: 'Manual Authentication (Email/Password) Controls',
@@ -517,9 +541,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       keywords: 'map picker guide overlay pickup delivery address blank warning frequency ম্যাপ গাইড ওভারলে',
     },
     helper_center: {
-      title: 'Helper Center Contact Settings',
+      title: `${helperLabel} Center Contact Settings`,
       subtitle: 'Office address, support phone numbers, email, map embed and social links',
-      keywords: 'helper center contact phone whatsapp email office address facebook instagram linkedin হেল্প সেন্টার যোগাযোগ',
+      keywords: `helper ${helperLower} center contact phone whatsapp email office address facebook instagram linkedin হেল্প সেন্টার যোগাযোগ`,
     },
     admin_permissions: {
       title: 'Normal Admin Permissions Control',
@@ -1770,7 +1794,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       fallbackStore.approveHelperApp(appOrId);
       setApplications(Array.from(fallbackStore.helperApplications.values()));
       setUsers(Array.from(fallbackStore.users.values()));
-      showAlert('হেলপার অনুমোদিত', 'হেলপার আবেদন সফলভাবে অনুমোদন করা হয়েছে।', 'success');
+      showAlert(`${helperLabel} অনুমোদিত`, `${helperLabel} আবেদন সফলভাবে অনুমোদন করা হয়েছে।`, 'success');
     }
   };
 
@@ -1786,8 +1810,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setPricing({ ...fallbackStore.pricingSettings });
     setApprovingHelperApp(null);
     showAlert(
-      'হেলপার অনুমোদিত ও জোন নির্ধারিত',
-      'হেলপার আবেদন অনুমোদন করা হয়েছে এবং সার্ভিস জোন সফলভাবে এসাইন করা হয়েছে।',
+      `${helperLabel} অনুমোদিত ও জোন নির্ধারিত`,
+      `${helperLabel} আবেদন অনুমোদন করা হয়েছে এবং সার্ভিস জোন সফলভাবে এসাইন করা হয়েছে।`,
       'success'
     );
   };
@@ -1795,7 +1819,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleDeleteApp = async (appId: string) => {
     const isConfirmed = await showConfirm(
       'আবেদন মুছে ফেলার নিশ্চিতকরণ',
-      'আপনি কি নিশ্চিতভাবে এই হেলপার আবেদনটি মুছে ফেলতে চান? এটি আবেদনকারীর হেলপার স্ট্যাটাস বাতিল করতে পারে।',
+      `আপনি কি নিশ্চিতভাবে এই ${helperLabel} আবেদনটি মুছে ফেলতে চান? এটি আবেদনকারীর ${helperLabel} স্ট্যাটাস বাতিল করতে পারে।`,
       'হ্যাঁ, মুছে ফেলুন',
       'বাতিল'
     );
@@ -1803,7 +1827,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       await fallbackStore.deleteHelperApp(appId);
       setApplications(Array.from(fallbackStore.helperApplications.values()));
       setUsers(Array.from(fallbackStore.users.values()));
-      showAlert('সফল', 'হেলপার আবেদনটি সফলভাবে মুছে ফেলা হয়েছে।', 'success');
+      showAlert('সফল', `${helperLabel} আবেদনটি সফলভাবে মুছে ফেলা হয়েছে।`, 'success');
     }
   };
 
@@ -2105,7 +2129,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
 
     await fallbackStore.savePricingSettings(updatedPricing);
-    await showAlert('সেটিংস আপডেট', 'পিকআপ/ডেলিভারি, কমিশন, এডুকেশন ডোমেইন, ম্যাপ এরিয়া ফিল্টার, হেলপার নোটিফিকেশন সময়সীমা এবং হেল্প সেন্টার সেটিংস সফলভাবে আপডেট হয়েছে।', 'success');
+    await fallbackStore.saveHelperDisplayName(helperDisplayNameInput);
+    await showAlert('সেটিংস আপডেট', `পিকআপ/ডেলিভারি, কমিশন, এডুকেশন ডোমেইন, ম্যাপ এরিয়া ফিল্টার, ${helperLabel} নাম ও নোটিফিকেশন সময়সীমা এবং হেল্প সেন্টার সেটিংস সফলভাবে আপডেট হয়েছে।`, 'success');
   };
 
   /**
@@ -2251,7 +2276,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (app.userId) {
         map.set(app.userId, {
           id: app.userId,
-          name: app.legalName || app.userName || 'Helper',
+          name: app.legalName || app.userName || helperLabel,
           phone: app.email,
         });
       }
@@ -2261,7 +2286,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       const existing = map.get(u.uid);
       map.set(u.uid, {
         id: u.uid,
-        name: u.displayName || existing?.name || 'Helper',
+        name: u.displayName || existing?.name || helperLabel,
         phone: u.alternativePhone || existing?.phone,
       });
     });
@@ -2270,12 +2295,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (o.helperId && !map.has(o.helperId)) {
         map.set(o.helperId, {
           id: o.helperId,
-          name: o.helperName || 'Helper',
+          name: o.helperName || helperLabel,
         });
       }
     });
     return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
-  }, [scopedApplications, scopedUsers, scopedAllOrders]);
+  }, [scopedApplications, scopedUsers, scopedAllOrders, helperLabel]);
 
   // --- Filtering & Sorting Helper Functions ---
 
@@ -2460,7 +2485,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const w = wallets.get(u.uid) || { totalEarned: 0, balance: 0, totalWithdrawn: 0 };
         helperMap.set(u.uid, {
           id: u.uid,
-          name: u.displayName || 'Helper',
+          name: u.displayName || helperLabel,
           phone: u.phoneNumber || 'N/A',
           nid: (u as any).nid || '',
           status: 'APPROVED',
@@ -2491,7 +2516,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         const w = wallets.get(o.helperId) || { totalEarned: 0, balance: 0, totalWithdrawn: 0 };
         existing = {
           id: o.helperId,
-          name: o.helperName || 'Helper',
+          name: o.helperName || helperLabel,
           phone: 'N/A',
           status: 'APPROVED',
           completedJobs: 0,
@@ -2954,7 +2979,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { key: 'ORDERS', label: 'All Orders', icon: ShoppingBag, color: 'text-emerald-600' },
     { key: 'STORE_ORDERS', label: 'All Store Orders', icon: Store, color: 'text-purple-600' },
     { key: 'USERS_LIST', label: 'User Lists', icon: Users, color: 'text-purple-600' },
-    { key: 'HELPERS', label: 'Helpers', icon: Bike, color: 'text-emerald-600' },
+    { key: 'HELPERS', label: helperPlural, icon: Bike, color: 'text-emerald-600' },
     { key: 'SHOPS', label: 'Shops', icon: Store, color: 'text-purple-600' },
     { key: 'FEEDBACK', label: 'Order Feedback', icon: Star, color: 'text-amber-500' },
     { key: 'CUSTOM_MODALS', label: 'Custom Modals', icon: Sparkles, color: 'text-purple-600' },
@@ -3082,7 +3107,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Jamanot Admin Dashboard
                 </h1>
                 <p className="text-xs md:text-sm text-purple-200 font-medium mt-1">
-                  Real-time operations, scalable pagination, helper assignment & analytics control.
+                  Real-time operations, scalable pagination, {helperLower} assignment &amp; analytics control.
                 </p>
               </div>
             </div>
@@ -3354,7 +3379,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   setActiveTab('ORDERS');
                 }
               }}
-              title={`Unassigned canceled orders (${describeRange(dateRange)}): ${orderOutcomeStats.unassignedCanceled} canceled without a helper`}
+              title={`Unassigned canceled orders (${describeRange(dateRange)}): ${orderOutcomeStats.unassignedCanceled} canceled without a ${helperLower}`}
               className="text-left rounded-xl px-1.5 py-0.5 hover:bg-amber-50 transition-colors"
             >
               <div className="text-xl font-extrabold text-amber-600 leading-tight">
@@ -3453,7 +3478,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               }`}
           >
             <Bike className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Helpers ({isZoneFiltered ? approvedHelpersCount : (exactActiveHelpers !== null ? exactActiveHelpers : approvedHelpersCount)})</span>
+            <span>{helperPlural} ({isZoneFiltered ? approvedHelpersCount : (exactActiveHelpers !== null ? exactActiveHelpers : approvedHelpersCount)})</span>
             {pendingApps.length > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] shrink-0 font-bold">
                 {pendingApps.length} app
@@ -3638,9 +3663,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             case 'USERS_LIST':
               return { value: usersSearchQuery, onChange: setUsersSearchQuery, onSearch: () => { setCurrentPage(1); setUsersAppliedSearchQuery(usersSearchQuery); }, placeholder: "Search users by name, UID, email, phone..." };
             case 'HELPERS':
-              return { value: helpersSearchQuery, onChange: setHelpersSearchQuery, onSearch: () => { setCurrentPage(1); setHelpersAppliedSearchQuery(helpersSearchQuery); }, placeholder: "Search helpers by name, phone, email, NID..." };
+              return { value: helpersSearchQuery, onChange: setHelpersSearchQuery, onSearch: () => { setCurrentPage(1); setHelpersAppliedSearchQuery(helpersSearchQuery); }, placeholder: `Search ${helperLowerPlural} by name, phone, email, NID...` };
             case 'WITHDRAWALS':
-              return { value: withdrawalsSearchQuery, onChange: setWithdrawalsSearchQuery, onSearch: () => { setCurrentPage(1); setWithdrawalsAppliedSearchQuery(withdrawalsSearchQuery); }, placeholder: "Search withdrawals by helper name, account number, ID..." };
+              return { value: withdrawalsSearchQuery, onChange: setWithdrawalsSearchQuery, onSearch: () => { setCurrentPage(1); setWithdrawalsAppliedSearchQuery(withdrawalsSearchQuery); }, placeholder: `Search withdrawals by ${helperLower} name, account number, ID...` };
             case 'SHOPS':
               return { value: shopsSearchQuery, onChange: setShopsSearchQuery, onSearch: () => { setCurrentPage(1); setShopsAppliedSearchQuery(shopsSearchQuery); }, placeholder: "Search shops by name, type, contact person, address..." };
             case 'FEEDBACK':
@@ -3743,7 +3768,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-600 max-w-[200px]"
                 >
-                  <option value="ALL">All Helpers</option>
+                  <option value="ALL">All {helperPlural}</option>
                   <option value="UNASSIGNED">Unassigned Only</option>
                   {helperOptions.map((h) => (
                     <option key={h.id} value={h.id}>
@@ -3765,7 +3790,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   >
                     <option value="ALL">All Roles</option>
                     <option value="CUSTOMER">Customers Only</option>
-                    <option value="HELPER">Helpers Only</option>
+                    <option value="HELPER">{helperPlural} Only</option>
                     <option value="ADMIN">Admins Only</option>
                     <option value="BLOCKED">Blocked Users</option>
                     <option value="LABELED">Labeled Users</option>
@@ -3815,8 +3840,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     onChange={(e) => setWithdrawalTypeFilter(e.target.value)}
                     className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-600"
                   >
-                    <option value="ALL">All Types (Helper & Store)</option>
-                    <option value="HELPER">Helper Only</option>
+                    <option value="ALL">All Types ({helperLabel} &amp; Store)</option>
+                    <option value="HELPER">{helperLabel} Only</option>
                     <option value="STORE">Store Only</option>
                   </select>
                 </div>
@@ -3891,7 +3916,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
                 <h4 className="font-extrabold text-gray-900 text-base">সবকিছু ঠিকঠাক চলছে!</h4>
                 <p className="text-xs text-gray-500 max-w-sm mx-auto">
-                  এই মুহূর্তে কোনো হেলপার রিকোয়েস্ট ক্যানসেলেশন, পেন্ডিং উইথড্রয়াল, ফি সমন্বয় বা হেলপার আবেদন নেই।
+                  এই মুহূর্তে কোনো {helperLabel} রিকোয়েস্ট ক্যানসেলেশন, পেন্ডিং উইথড্রয়াল, ফি সমন্বয় বা {helperLabel} আবেদন নেই।
                 </p>
               </div>
             ) : (
@@ -3989,7 +4014,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <thead className="bg-gray-50 text-gray-700 uppercase font-extrabold text-[10px] tracking-wider border-b border-gray-100">
                           <tr>
                             <th className="py-3 px-5">Order ID</th>
-                            <th className="py-3 px-5">Customer & Helper</th>
+                            <th className="py-3 px-5">Customer &amp; {helperLabel}</th>
                             <th className="py-3 px-5">Fee Adjustment</th>
                             <th className="py-3 px-5">Reason</th>
                             <th className="py-3 px-5 text-right">Actions</th>
@@ -4001,7 +4026,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <td className="py-3.5 px-5 font-bold text-gray-900">#{ord.id}</td>
                               <td className="py-3.5 px-5">
                                 <div className="font-extrabold text-gray-900">{ord.customerName}</div>
-                                <div className="text-[11px] text-purple-950 font-bold">Helper: {ord.helperName}</div>
+                                <div className="text-[11px] text-purple-950 font-bold">{helperLabel}: {ord.helperName}</div>
                               </td>
                               <td className="py-3.5 px-5">
                                 <span className="text-gray-400 line-through mr-1.5">৳{ord.deliveryFee}</span>
@@ -4109,7 +4134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       onClick={() => setAssignHelperOrder(ord)}
                                       className="py-1.5 px-3 rounded-xl bg-purple-900 hover:bg-purple-950 text-white font-extrabold text-xs shadow-sm transition-all"
                                     >
-                                      Assign Helper
+                                      Assign {helperLabel}
                                     </button>
                                     <button
                                       onClick={() => setSelectedOrderId(ord.id)}
@@ -4151,7 +4176,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <thead className="bg-gray-50 text-gray-700 uppercase font-extrabold text-[10px] tracking-wider border-b border-gray-100">
                           <tr>
                             <th className="py-3 px-5">Order ID</th>
-                            <th className="py-3 px-5">Customer & Helper</th>
+                            <th className="py-3 px-5">Customer &amp; {helperLabel}</th>
                             <th className="py-3 px-5">Status</th>
                             <th className="py-3 px-5">Elapsed Time</th>
                             <th className="py-3 px-5 text-right">Actions</th>
@@ -4257,7 +4282,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <tr>
                             <th className="py-3 px-5">Order ID</th>
                             <th className="py-3 px-5">Customer</th>
-                            <th className="py-3 px-5">Helper / Shop</th>
+                            <th className="py-3 px-5">{helperLabel} / Shop</th>
                             <th className="py-3 px-5">Feedback</th>
                             <th className="py-3 px-5">Reason / Comment</th>
                             <th className="py-3 px-5">Date</th>
@@ -4383,7 +4408,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="p-5 border-b border-gray-100 bg-amber-50/50 flex items-center justify-between">
                       <h3 className="font-extrabold text-sm text-gray-900 flex items-center space-x-2">
                         <Users className="w-4 h-4 text-purple-700" />
-                        <span>Pending Helper Applications ({pendingApps.length})</span>
+                        <span>Pending {helperLabel} Applications ({pendingApps.length})</span>
                       </h3>
                     </div>
                     <div className="overflow-x-auto">
@@ -4415,7 +4440,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   onClick={() => handleApproveApp(app.id)}
                                   className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition-all"
                                 >
-                                  Approve Helper
+                                  Approve {helperLabel}
                                 </button>
                               </td>
                             </tr>
@@ -4566,7 +4591,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     className={`px-2 py-0.5 rounded-full font-extrabold text-[10px] ${isStore ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'
                                       }`}
                                   >
-                                    {isStore ? 'Store' : 'Helper'}
+                                    {isStore ? 'Store' : helperLabel}
                                   </span>
                                 </td>
                                 <td className="py-3.5 px-5">
@@ -4807,7 +4832,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Filter by Helper</label>
+                <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Filter by {helperLabel}</label>
                 <select
                   value={ordersHelperFilter}
                   onChange={(e) => {
@@ -4816,7 +4841,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   className="w-full p-2 bg-white border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-purple-600"
                 >
-                  <option value="ALL">All Helpers</option>
+                  <option value="ALL">All {helperPlural}</option>
                   <option value="UNASSIGNED">Unassigned Only</option>
                   {helperOptions.map((h) => (
                     <option key={h.id} value={h.id}>
@@ -4860,7 +4885,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <th className="py-3 px-5">Order ID</th>
                     <th className="py-3 px-5">Customer</th>
                     <th className="py-3 px-5">Ordered Time</th>
-                    <th className="py-3 px-5">Helper</th>
+                    <th className="py-3 px-5">{helperLabel}</th>
                     <th className="py-3 px-5">Delivery Fee</th>
                     <th className="py-3 px-5">Status</th>
                     <th className="py-3 px-5 text-right">Actions</th>
@@ -5015,7 +5040,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </span>
                                 ) : ord.isHelperPaid && !ord.isStorePaid ? (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-black uppercase tracking-wide">
-                                    Helper Paid
+                                    {helperLabel} Paid
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black uppercase tracking-wide">
@@ -5141,7 +5166,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           setCurrentPage(1);
                         }
                       }}
-                      placeholder="Parent Order ID, Shop, Helper, Items..."
+                      placeholder={`Parent Order ID, Shop, ${helperLabel}, Items...`}
                       className="w-full pl-8 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-purple-600"
                     />
                   </div>
@@ -5234,7 +5259,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {/* Filter by Helper */}
               <div className="md:col-span-2">
-                <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Filter by Helper</label>
+                <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Filter by {helperLabel}</label>
                 <select
                   value={storeOrdersHelperFilter}
                   onChange={(e) => {
@@ -5243,7 +5268,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   className="w-full p-2 bg-white border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-purple-600"
                 >
-                  <option value="ALL">All Helpers</option>
+                  <option value="ALL">All {helperPlural}</option>
                   {Array.from(
                     new Map(
                       realStoreOrders
@@ -5300,8 +5325,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </th>
                     <th className="py-3 px-5">Parent Delivery Order</th>
                     <th className="py-3 px-5">Shop / Store</th>
-                    <th className="py-3 px-5">Helper</th>
-                    <th className="py-3 px-5">Request & Items</th>
+                    <th className="py-3 px-5">{helperLabel}</th>
+                    <th className="py-3 px-5">Request &amp; Items</th>
                     <th className="py-3 px-5">Cost / Price</th>
                     <th className="py-3 px-5">Status</th>
                     <th className="py-3 px-5 text-right">Actions</th>
@@ -5878,7 +5903,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </span>
                             {u.isHelper && (
                               <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-extrabold text-[10px] uppercase">
-                                Helper
+                                {helperLabel}
                               </span>
                             )}
                             {u.isSuperAdmin ? (
@@ -5930,7 +5955,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               </span>
                               {u.isHelper && item.helperOrdersCount > 0 && (
                                 <span className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md text-[10px] font-extrabold border border-emerald-200">
-                                  ({item.helperOrdersCount} as helper)
+                                  ({item.helperOrdersCount} as {helperLower})
                                 </span>
                               )}
                             </div>
@@ -6148,7 +6173,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             setUsers(Array.from(fallbackStore.users.values()));
             showAlert(
               'স্ট্যাটাস পরিবর্তিত',
-              `${helperUser.displayName}-এর হেলপার টাইপ ${newType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper'} হিসেবে সেট করা হয়েছে।`,
+              `${helperUser.displayName}-এর ${helperLabel} টাইপ ${newType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${helperLabel}`} হিসেবে সেট করা হয়েছে।`,
               'success'
             );
           }
@@ -6161,10 +6186,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div>
                 <h3 className="font-extrabold text-base sm:text-lg text-gray-900 flex items-center gap-2">
                   <Bike className="w-5 h-5 text-emerald-600" />
-                  <span>Helper Fleet Operations & Earth Location Map</span>
+                  <span>{helperLabel} Fleet Operations &amp; Earth Location Map</span>
                 </h3>
                 <p className="text-xs text-gray-500 font-medium mt-0.5">
-                  Monitor commuter helpers & dedicated riders live on Google satellite earth map.
+                  Monitor commuter {helperLowerPlural} &amp; dedicated riders live on Google satellite earth map.
                 </p>
               </div>
 
@@ -6279,11 +6304,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <Globe className="w-5 h-5" />
                         </div>
                         <h4 className="font-extrabold text-base text-emerald-950">
-                          Specific Serving Areas & Geofencing (সার্ভিস এলাকা ও হেলপার অ্যাসাইনমেন্ট)
+                          Specific Serving Areas &amp; Geofencing (সার্ভিস এলাকা ও {helperLabel} অ্যাসাইনমেন্ট)
                         </h4>
                       </div>
                       <p className="text-xs text-emerald-800 font-medium">
-                        ম্যাপে আয়তক্ষেত্র (Rectangle) বা পলিগন ড্র করে সাব-এরিয়া তৈরি করুন এবং নির্দিষ্ট হেলপার নির্ধারণ করুন। শুধুমাত্র নির্ধারিত হেলপারেরাই ঐ এলাকার নতুন অর্ডারের নোটিফিকেশন পাবেন।
+                        ম্যাপে আয়তক্ষেত্র (Rectangle) বা পলিগন ড্র করে সাব-এরিয়া তৈরি করুন এবং নির্দিষ্ট {helperLabel} নির্ধারণ করুন। শুধুমাত্র নির্ধারিত {helperBn('রা')}ই ঐ এলাকার নতুন অর্ডারের নোটিফিকেশন পাবেন।
                       </p>
                     </div>
 
@@ -6364,7 +6389,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div className="flex items-center space-x-2">
                             <Square className="w-5 h-5 text-emerald-600" />
                             <h4 className="font-extrabold text-base text-gray-900">
-                              নির্ধারিত সাব-এরিয়া ও হেলপার তালিকা ({visibleAreas.length})
+                              নির্ধারিত সাব-এরিয়া ও {helperLabel} তালিকা ({visibleAreas.length})
                             </h4>
                           </div>
                           {isSuperAdmin && (
@@ -6429,7 +6454,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <div className="mt-3 pt-2.5 border-t border-emerald-100/80">
                                       <div className="flex items-center justify-between mb-1.5">
                                         <span className="text-[10px] font-extrabold text-gray-500 uppercase tracking-wider">
-                                          অ্যাসাইনড হেলপার:
+                                          অ্যাসাইনড {helperLabel}:
                                         </span>
                                         <span className="text-[10px] font-black text-emerald-800 bg-white px-2 py-0.5 rounded-md border border-emerald-200">
                                           {isAllHelpers ? 'All Fleet (উন্মুক্ত)' : `${assignedHelpers.length} জন`}
@@ -6439,11 +6464,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto pr-1">
                                         {isAllHelpers ? (
                                           <span className="px-2 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-[10px] font-extrabold">
-                                            🌟 সকল নিবন্ধিত হেলপার গ্রহণযোগ্য
+                                            🌟 সকল নিবন্ধিত {helperLabel} গ্রহণযোগ্য
                                           </span>
                                         ) : assignedHelpers.length === 0 ? (
                                           <span className="text-[10px] text-amber-700 font-semibold">
-                                            ⚠️ কোনো নির্দিষ্ট হেলপার অ্যাসাইন নেই
+                                            ⚠️ কোনো নির্দিষ্ট {helperLabel} অ্যাসাইন নেই
                                           </span>
                                         ) : (
                                           assignedHelpers.map((h) => (
@@ -6547,7 +6572,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden">
                   <div className="p-5 border-b border-gray-100 flex items-center justify-between">
                     <div>
-                      <h3 className="font-extrabold text-base text-gray-900">Helper Registrations & Applications</h3>
+                      <h3 className="font-extrabold text-base text-gray-900">{helperLabel} Registrations &amp; Applications</h3>
                       <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-800">
                         {totalItems} total registered
                       </span>
@@ -6726,7 +6751,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="bg-white rounded-3xl border border-gray-100 shadow-soft overflow-hidden">
                   <div className="p-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h3 className="font-extrabold text-base text-gray-900">Helper Statistics & Performance Histories</h3>
+                      <h3 className="font-extrabold text-base text-gray-900">{helperLabel} Statistics &amp; Performance Histories</h3>
                       <p className="text-xs text-purple-700 font-bold mt-0.5">
                         Performance metrics for: <span className="underline">{describeRange(dateRange)}</span>
                       </p>
@@ -6739,13 +6764,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           setShowExportHelperModal(true);
                         }}
                         className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-xs transition-all shadow-sm"
-                        title="Export helper data as Excel / Sheet"
+                        title={`Export ${helperLower} data as Excel / Sheet`}
                       >
                         <Download className="w-3.5 h-3.5" />
                         <span>Export Sheet</span>
                       </button>
                       <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 self-start sm:self-auto">
-                        {exactActiveHelpers !== null ? exactActiveHelpers.toLocaleString() : totalItems} helpers recorded
+                        {exactActiveHelpers !== null ? exactActiveHelpers.toLocaleString() : totalItems} {helperLowerPlural} recorded
                       </span>
                     </div>
                   </div>
@@ -6759,7 +6784,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onClick={() => handleSortClick('name')}
                           >
                             <div className="flex items-center space-x-1">
-                              <span>Helper Name</span>
+                              <span>{helperLabel} Name</span>
                               {renderSortIcon('name')}
                             </div>
                           </th>
@@ -6768,7 +6793,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             onClick={() => handleSortClick('helperType')}
                           >
                             <div className="flex items-center space-x-1">
-                              <span>Helper Type / Status</span>
+                              <span>{helperLabel} Type / Status</span>
                               {renderSortIcon('helperType')}
                             </div>
                           </th>
@@ -6886,12 +6911,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       const updated = { ...helperUser, helperType: newType, isHelper: true };
                                       await fallbackStore.saveUser(updated);
                                       setUsers(Array.from(fallbackStore.users.values()));
-                                      showAlert('স্ট্যাটাস পরিবর্তিত', `${h.name}-এর হেলপার টাইপ ${newType === 'dedicated' ? 'Dedicated Rider' : 'Commuter Helper'} হিসেবে সেট করা হয়েছে।`, 'success');
+                                      showAlert('স্ট্যাটাস পরিবর্তিত', `${h.name}-এর ${helperLabel} টাইপ ${newType === 'dedicated' ? 'Dedicated Rider' : `Commuter ${helperLabel}`} হিসেবে সেট করা হয়েছে।`, 'success');
                                     }
                                   }}
                                   className="px-2 py-1 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-500"
                                 >
-                                  <option value="commuter">🚲 Commuter Helper</option>
+                                  <option value="commuter">🚲 Commuter {helperLabel}</option>
                                   <option value="dedicated">⚡ Dedicated Rider</option>
                                 </select>
                               </td>
@@ -6943,7 +6968,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     setExportHelperTargetId(h.id);
                                     setShowExportHelperModal(true);
                                   }}
-                                  title="Export this helper's performance to Excel / Sheet"
+                                  title={`Export this ${helperLower}'s performance to Excel / Sheet`}
                                   className="py-1.5 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-extrabold text-xs transition-all flex items-center gap-1"
                                 >
                                   <Download className="w-3 h-3 text-emerald-600" />
@@ -7107,7 +7132,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             className={`px-2.5 py-1 rounded-full font-extrabold text-[10px] ${isStore ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'
                               }`}
                           >
-                            {isStore ? 'Store' : 'Helper'}
+                            {isStore ? 'Store' : helperLabel}
                           </span>
                         </td>
                         <td className="py-4 px-5">
@@ -7196,13 +7221,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <DollarSign className="w-5 h-5 text-emerald-600" />
               <span>Admin Configurable Pricing & Payback Settings</span>
             </h3>
-            <p className="text-xs text-gray-500">Configure global helper commission percentages, minimum withdrawal limits, and commission payback instructions.</p>
+            <p className="text-xs text-gray-500">Configure global {helperLower} commission percentages, minimum withdrawal limits, and commission payback instructions.</p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                Helper Commission Percentage (%)
+                {helperLabel} Commission Percentage (%)
               </label>
               <input
                 type="number"
@@ -7214,7 +7239,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 required
               />
               <p className="text-[11px] text-gray-500 mt-1.5">
-                Percentage of delivery fee awarded to helper (e.g. 80 means 80% to helper, 20% platform share).
+                Percentage of delivery fee awarded to {helperLower} (e.g. 80 means 80% to {helperLower}, 20% platform share).
               </p>
             </div>
 
@@ -7233,7 +7258,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 required
               />
               <p className="text-[11px] text-gray-500 mt-1.5">
-                Minimum wallet balance required for helper withdrawal request. Default is ৳100.
+                Minimum wallet balance required for {helperLower} withdrawal request. Default is ৳100.
               </p>
             </div>
           </div>
@@ -7245,7 +7270,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span>Commission Payback Instructions (কমিশন পরিশোধের নির্দেশাবলী)</span>
             </h4>
             <p className="text-[11px] text-gray-500 font-medium">
-              হেলপার যখন পেব্যাক (Payback) মোডাল খুলবে, তখন মেথড অনুযায়ী এই তথ্যসমূহ দেখানো হবে।
+              {helperLabel} যখন পেব্যাক (Payback) মোডাল খুলবে, তখন মেথড অনুযায়ী এই তথ্যসমূহ দেখানো হবে।
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -7311,7 +7336,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <span>Custom Store pricing (কাস্টম স্টোর চার্জ)</span>
                 </h4>
                 <p className="text-[11px] text-gray-600 mt-1 leading-relaxed">
-                  কাস্টমার যদি ৫টি পণ্যের মধ্যে ৪টি লিস্টেড স্টোর থেকে এবং ১টি কাস্টম আইটেম অর্ডার করে এবং হেলপার সেটি লিস্টেড স্টোর থেকে কিনতে না পেরে অন্য কোনো দোকান থেকে কিনে কাস্টম খরচ যোগ করে, তবে প্রতি কাস্টম পণ্যে/খরচে এই অতিরিক্ত চার্জ যোগ হবে।
+                  কাস্টমার যদি ৫টি পণ্যের মধ্যে ৪টি লিস্টেড স্টোর থেকে এবং ১টি কাস্টম আইটেম অর্ডার করে এবং {helperLabel} সেটি লিস্টেড স্টোর থেকে কিনতে না পেরে অন্য কোনো দোকান থেকে কিনে কাস্টম খরচ যোগ করে, তবে প্রতি কাস্টম পণ্যে/খরচে এই অতিরিক্ত চার্জ যোগ হবে।
                 </p>
               </div>
               <label className="relative inline-flex items-center cursor-pointer shrink-0 mt-0.5">
@@ -7341,7 +7366,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="w-full p-3 rounded-2xl border border-gray-200 text-xs font-extrabold outline-none focus:border-indigo-600 bg-white"
                   />
                   <p className="text-[10px] text-gray-500 mt-1 font-medium">
-                    সার্ভারে তালিকাভুক্ত নয় এমন দোকান থেকে হেলপার কেনাকাটা করলে প্রতি দোকানে এই ফি প্রযোজ্য হবে (তালিকাভুক্ত স্টোরে ৳০ ফি)।
+                    সার্ভারে তালিকাভুক্ত নয় এমন দোকান থেকে {helperLabel} কেনাকাটা করলে প্রতি দোকানে এই ফি প্রযোজ্য হবে (তালিকাভুক্ত স্টোরে ৳০ ফি)।
                   </p>
                 </div>
               </div>
@@ -7451,7 +7476,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <span>Fee Details Page Calculator Settings (ফি ক্যালকুলেটর সেটিংস)</span>
             </h4>
             <p className="text-[11px] text-gray-600">
-              গ্রাহক ও হেলপারদের "Fee Details" পেজের লাইভ ফি গণনা সূত্র এবং কোম্পানি সার্ভিস ফি বিবরণ নিয়ন্ত্রণ করুন।
+              গ্রাহক ও {helperBn('দের')} &ldquo;Fee Details&rdquo; পেজের লাইভ ফি গণনা সূত্র এবং কোম্পানি সার্ভিস ফি বিবরণ নিয়ন্ত্রণ করুন।
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
@@ -7573,7 +7598,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <h4 className="font-extrabold text-sm text-purple-950 flex items-center justify-between">
               <span className="flex items-center gap-2">
                 <MessageSquare className="w-5 h-5 text-purple-700" />
-                <span>Customer & Helper Fee Suggestions (কাস্টমার ও হেলপার মতামত)</span>
+                <span>Customer &amp; {helperLabel} Fee Suggestions (কাস্টমার ও {helperLabel} মতামত)</span>
               </span>
               <span className="text-xs bg-purple-100 text-purple-800 font-extrabold px-2.5 py-1 rounded-full">
                 {feeSuggestions.length}টি মতামত
@@ -7646,7 +7671,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     : 'bg-blue-100 text-blue-800'
                                   }`}
                               >
-                                {sug.userRole === 'helper' ? 'Helper' : 'Customer'}
+                                {sug.userRole === 'helper' ? helperLabel : 'Customer'}
                               </span>
                             </td>
                             <td className="p-3 font-semibold text-gray-700">{sug.category}</td>
@@ -7776,7 +7801,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 type="text"
                 value={settingsSearchQuery}
                 onChange={(e) => setSettingsSearchQuery(e.target.value)}
-                placeholder="সেটিংস খুঁজুন... (যেমন: analytics, radius, banner, delay, pwa, auth, timing, store, helper...)"
+                placeholder={`সেটিংস খুঁজুন... (যেমন: analytics, radius, banner, delay, pwa, auth, timing, store, ${helperLower}...)`}
                 className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-gray-200 text-xs font-medium outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-600/10 bg-gray-50/50 focus:bg-white transition-all"
               />
               {settingsSearchQuery && (
@@ -7807,12 +7832,48 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             )}
           </div>
 
+          {/* 0. Helper Display Name / Terminology */}
+          {matchesSettingsSearch('helper_terminology') && (
+            <SettingsAccordionSection
+              id="helper_terminology"
+              title={`${helperLabel} Display Name (${helperLabel}-এর প্রদর্শিত নাম)`}
+              subtitle={`"Helper" শব্দটির পরিবর্তে পুরো অ্যাপে যে নাম দেখানো হবে (বর্তমান: "${helperLabel}")`}
+              icon={Tag}
+              colorScheme="indigo"
+              isOpen={isSettingsSectionOpen('helper_terminology')}
+              onToggle={() => toggleSettingsSection('helper_terminology')}
+              badge={
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                  {helperDisplayNameInput.trim() || DEFAULT_HELPER_LABEL}
+                </span>
+              }
+            >
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1.5">
+                  Display Name for Helper Role (যেমন: Agent, Partner, Representative)
+                </label>
+                <input
+                  type="text"
+                  value={helperDisplayNameInput}
+                  onChange={(e) => setHelperDisplayNameInput(e.target.value)}
+                  placeholder="e.g. Agent"
+                  maxLength={40}
+                  className="w-full p-3.5 rounded-2xl border border-gray-200 text-sm font-extrabold outline-none focus:border-indigo-600 focus:ring-4 focus:ring-indigo-600/10 bg-white"
+                  required
+                />
+                <p className="text-[11px] text-gray-500 mt-1.5 leading-relaxed">
+                  অ্যাপের প্রতিটি জায়গায় &ldquo;Helper&rdquo; / &ldquo;হেলপার&rdquo;-এর পরিবর্তে এই নামটি (যেমন: <strong>{helperDisplayNameInput.trim() || DEFAULT_HELPER_LABEL}</strong>) প্রদর্শিত হবে। সার্ভার লোড কমাতে এটি রিয়েলটাইম সিঙ্ক না হয়ে শুধুমাত্র লগইনের সময় একবার সার্ভার থেকে লোড হয়ে পরবর্তী লগইন পর্যন্ত ডিভাইসে ক্যাশ (Cache) থাকে।
+                </p>
+              </div>
+            </SettingsAccordionSection>
+          )}
+
           {/* 1. Limits Section */}
           {matchesSettingsSearch('limits') && (
             <SettingsAccordionSection
               id="limits"
-              title="Max Active Orders per Helper (হেলপার সক্রিয় অর্ডারের সীমা)"
-              subtitle="A helper cannot accept new requests once they hit this limit (Default: 5)"
+              title={`Max Active Orders per ${helperLabel} (${helperLabel} সক্রিয় অর্ডারের সীমা)`}
+              subtitle={`A ${helperLower} cannot accept new requests once they hit this limit (Default: 5)`}
               icon={Sliders}
               colorScheme="purple"
               isOpen={isSettingsSectionOpen('limits')}
@@ -7825,7 +7886,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             >
               <div>
                 <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                  Max Active Orders per Helper
+                  Max Active Orders per {helperLabel}
                 </label>
                 <input
                   type="number"
@@ -7839,7 +7900,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   required
                 />
                 <p className="text-[11px] text-gray-500 mt-1.5">
-                  A helper cannot accept new requests once they hit this limit. Default is 5.
+                  A {helperLower} cannot accept new requests once they hit this limit. Default is 5.
                 </p>
               </div>
             </SettingsAccordionSection>
@@ -7907,15 +7968,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {matchesSettingsSearch('helper_routing') && (
             <SettingsAccordionSection
               id="helper_routing"
-              title="Commuter vs Dedicated Helper & Edu Email Settings (হেলপার রাউটিং সেটিংস)"
-              subtitle="এডুকেশন ইমেইল ডোমেইন, হেলপার লোকেশন রেডিয়াস লিমিট ও নোটিফিকেশন টাইমিং"
+              title={`Commuter vs Dedicated ${helperLabel} & Edu Email Settings (${helperLabel} রাউটিং সেটিংস)`}
+              subtitle={`এডুকেশন ইমেইল ডোমেইন, ${helperLabel} লোকেশন রেডিয়াস লিমিট ও নোটিফিকেশন টাইমিং`}
               icon={Bike}
               colorScheme="blue"
               isOpen={isSettingsSectionOpen('helper_routing')}
               onToggle={() => toggleSettingsSection('helper_routing')}
             >
               <p className="text-[11px] text-blue-700 mb-2">
-                এডুকেশন ইমেইল ভেরিফাইড ব্যাজ ডোমেইন তালিকা এবং হেলপার নোটিফিকেশন টাইমিং ও অর্ডারের সিরিয়াল নির্ধারণ করুন।
+                এডুকেশন ইমেইল ভেরিফাইড ব্যাজ ডোমেইন তালিকা এবং {helperLabel} নোটিফিকেশন টাইমিং ও অর্ডারের সিরিয়াল নির্ধারণ করুন।
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -7937,7 +7998,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div>
                   <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                    Helper Location Radius Limit (km)
+                    {helperLabel} Location Radius Limit (km)
                   </label>
                   <input
                     type="number"
@@ -7949,13 +8010,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     className="w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-sm font-extrabold outline-none focus:border-purple-600"
                   />
                   <p className="text-[10px] text-gray-500 mt-1">
-                    অর্ডার পিকআপ/ডেলিভারি থেকে কত কি.মি. (Radius) ভেতরের হেলপারগণ রিকোয়েস্ট ও নোটিফিকেশন পাবেন (ডিফল্ট: 3.5 km)।
+                    অর্ডার পিকআপ/ডেলিভারি থেকে কত কি.মি. (Radius) ভেতরের {helperBn('রা')} রিকোয়েস্ট ও নোটিফিকেশন পাবেন (ডিফল্ট: 3.5 km)।
                   </p>
                 </div>
 
                 <div>
                   <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                    Dedicated Helper Delay (Minutes)
+                    Dedicated {helperLabel} Delay (Minutes)
                   </label>
                   <input
                     type="number"
@@ -8011,19 +8072,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                 <div>
                   <label className="text-xs font-bold text-gray-700 block mb-1.5">
-                    Who Can Receive Requests (হেলপার রিসিভার টাইপ)
+                    Who Can Receive Requests ({helperLabel} রিসিভার টাইপ)
                   </label>
                   <select
                     value={allowedHelperTypes}
                     onChange={(e) => setAllowedHelperTypes(e.target.value as any)}
                     className="w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-sm font-extrabold outline-none focus:border-purple-600"
                   >
-                    <option value="both">Both Commuter & Dedicated Helpers (উভয়ই)</option>
-                    <option value="dedicated_only">Dedicated Helpers Only (শুধুমাত্র ডেডিকেটেড হেলপার)</option>
-                    <option value="commuters_only">Commuter Helpers Only (শুধুমাত্র কমিউটার হেলপার)</option>
+                    <option value="both">Both Commuter &amp; Dedicated {helperPlural} (উভয়ই)</option>
+                    <option value="dedicated_only">Dedicated {helperPlural} Only (শুধুমাত্র ডেডিকেটেড {helperLabel})</option>
+                    <option value="commuters_only">Commuter {helperPlural} Only (শুধুমাত্র কমিউটার {helperLabel})</option>
                   </select>
                   <p className="text-[10px] text-gray-500 mt-1">
-                    কোন ধরনের হেলপাররা রিকোয়েস্ট দেখতে এবং গ্রহণ করতে পারবেন তা নির্ধারণ করুন।
+                    কোন ধরনের {helperBn('রা')} রিকোয়েস্ট দেখতে এবং গ্রহণ করতে পারবেন তা নির্ধারণ করুন।
                   </p>
                 </div>
               </div>
@@ -8033,10 +8094,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <div className="flex items-start justify-between p-3.5 bg-blue-50/50 rounded-2xl border border-blue-200 shadow-xs">
                   <div className="pr-3">
                     <label htmlFor="showBecomeHelperToggle" className="text-xs font-bold text-gray-800 cursor-pointer block">
-                      Show "Become Helper" in Sidebar (গ্রাহকদের সাইডবারে "Become Helper" বা হেল্পার হওয়ার অপশন দেখান)
+                      Show &ldquo;Become {helperLabel}&rdquo; in Sidebar (গ্রাহকদের সাইডবারে &ldquo;Become {helperLabel}&rdquo; বা {helperLabel} হওয়ার অপশন দেখান)
                     </label>
                     <p className="text-[11px] text-gray-500 mt-1">
-                      সক্রিয় থাকলে সাধারণ গ্রাহকরা সাইডবার/ড্রয়ার মেনুতে হেল্পার হওয়ার আবেদন অপশন দেখতে পাবেন। বন্ধ থাকলে অপ্রয়োজনীয় আবেদন ও ডাটাবেজ স্টোরেজ রোধে অপশনটি সাধারণ গ্রাহকদের থেকে লুকানো থাকবে।
+                      সক্রিয় থাকলে সাধারণ গ্রাহকরা সাইডবার/ড্রয়ার মেনুতে {helperLabel} হওয়ার আবেদন অপশন দেখতে পাবেন। বন্ধ থাকলে অপ্রয়োজনীয় আবেদন ও ডাটাবেজ স্টোরেজ রোধে অপশনটি সাধারণ গ্রাহকদের থেকে লুকানো থাকবে।
                     </p>
                   </div>
                   <input
@@ -8115,8 +8176,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {matchesSettingsSearch('serving_areas') && (
             <SettingsAccordionSection
               id="serving_areas"
-              title="Specific Serving Areas & Geofencing (সার্ভিস এলাকা ও হেলপার বাউন্ডারি)"
-              subtitle="নির্দিষ্ট সার্ভিস এলাকা, ম্যাপে আয়তক্ষেত্র/পলিগন সাব-এরিয়া তৈরি এবং প্রতি এলাকার হেলপার নির্ধারণ"
+              title={`Specific Serving Areas & Geofencing (সার্ভিস এলাকা ও ${helperLabel} বাউন্ডারি)`}
+              subtitle={`নির্দিষ্ট সার্ভিস এলাকা, ম্যাপে আয়তক্ষেত্র/পলিগন সাব-এরিয়া তৈরি এবং প্রতি এলাকার ${helperLabel} নির্ধারণ`}
               icon={Globe}
               colorScheme="emerald"
               isOpen={isSettingsSectionOpen('serving_areas')}
@@ -8125,10 +8186,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200">
                 <div className="space-y-1">
                   <p className="text-xs text-emerald-900 font-bold">
-                    সার্ভিস এলাকা ও হেলপার বাউন্ডারি সরাসরি নিয়ন্ত্রণ করুন
+                    সার্ভিস এলাকা ও {helperLabel} বাউন্ডারি সরাসরি নিয়ন্ত্রণ করুন
                   </p>
                   <p className="text-[11px] text-emerald-800 font-medium">
-                    নির্দিষ্ট সার্ভিস এলাকা, ম্যাপে আয়তক্ষেত্র/পলিগন সাব-এরিয়া তৈরি এবং প্রতি এলাকার জন্য হেলপার নির্ধারণ এখন <strong>Helpers</strong> ট্যাব থেকে সরাসরি নিয়ন্ত্রণ করা যায়।
+                    নির্দিষ্ট সার্ভিস এলাকা, ম্যাপে আয়তক্ষেত্র/পলিগন সাব-এরিয়া তৈরি এবং প্রতি এলাকার জন্য {helperLabel} নির্ধারণ এখন <strong>{helperPlural}</strong> ট্যাব থেকে সরাসরি নিয়ন্ত্রণ করা যায়।
                   </p>
                 </div>
 
@@ -8140,7 +8201,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }}
                   className="py-2.5 px-4 bg-emerald-800 hover:bg-emerald-900 text-white rounded-2xl text-xs font-extrabold shadow-sm transition-all flex items-center space-x-1.5 shrink-0 self-start sm:self-auto cursor-pointer active:scale-95"
                 >
-                  <span>Manage in Helpers Tab 👉</span>
+                  <span>Manage in {helperPlural} Tab 👉</span>
                 </button>
               </div>
             </SettingsAccordionSection>
@@ -8390,7 +8451,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <textarea
                     value={locPermModalBody}
                     onChange={(e) => setLocPermModalBody(e.target.value)}
-                    placeholder="কম্পিউটার হেলপার মোড চালু করতে জিপিএস পারমিশন আবশ্যক..."
+                    placeholder={`কম্পিউটার ${helperLabel} মোড চালু করতে জিপিএস পারমিশন আবশ্যক...`}
                     rows={3}
                     className="w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-xs font-medium outline-none focus:border-amber-600 leading-relaxed font-sans"
                   />
@@ -8417,7 +8478,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <SettingsAccordionSection
               id="blocked_user"
               title="Blocked User Modal & Notice Settings (ব্লকড ব্যবহারকারী নোটিশ ও কাস্টম পপআপ)"
-              subtitle="যেকোনো গ্রাহক, হেলপার বা স্টোর ব্লক করা হলে তাদের সামনে প্রদর্শিত নোটিশ ও যোগাযোগ বাটন"
+              subtitle={`যেকোনো গ্রাহক, ${helperLabel} বা স্টোর ব্লক করা হলে তাদের সামনে প্রদর্শিত নোটিশ ও যোগাযোগ বাটন`}
               icon={Ban}
               colorScheme="rose"
               isOpen={isSettingsSectionOpen('blocked_user')}
@@ -8661,7 +8722,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="text"
                   value={confirmationMsg}
                   onChange={(e) => setConfirmationMsg(e.target.value)}
-                  placeholder="যেমন: আপনার অনুরোধ পেয়েছি! শীঘ্রই একজন হেলপার গ্রহণ করবে।"
+                  placeholder={`যেমন: আপনার অনুরোধ পেয়েছি! শীঘ্রই একজন ${helperLabel} গ্রহণ করবে।`}
                   className="w-full p-3.5 rounded-2xl border border-gray-200 text-sm font-medium outline-none focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10"
                 />
                 <p className="text-[11px] text-gray-500 mt-1.5">
@@ -8890,7 +8951,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="w-full p-4 rounded-2xl border border-gray-200 text-xs font-medium outline-none focus:border-purple-600 focus:ring-4 focus:ring-purple-600/10 leading-relaxed font-sans"
                 />
                 <p className="text-[11px] text-gray-500 mt-1.5">
-                  হেলপার যখন নতুন দোকান যোগ করবে তখন ড্রপডাউনে এই অপশনগুলো আসবে।
+                  {helperLabel} যখন নতুন দোকান যোগ করবে তখন ড্রপডাউনে এই অপশনগুলো আসবে।
                 </p>
               </div>
 
@@ -9294,7 +9355,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {matchesSettingsSearch('helper_center') && (
             <SettingsAccordionSection
               id="helper_center"
-              title="Helper Center Contact Settings (হেল্প সেন্টার ও যোগাযোগের তথ্য)"
+              title={`${helperLabel} Center Contact Settings (হেল্প সেন্টার ও যোগাযোগের তথ্য)`}
               subtitle="গ্রাহকদের জন্য হেল্প সেন্টার পেজ সচল রাখা, অফিস ঠিকানা, ফোন, ইমেইল ও সোশ্যাল লিংক"
               icon={Phone}
               colorScheme="purple"
@@ -12303,7 +12364,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </th>
                         <th className="py-3 px-3">#</th>
                         <th className="py-3 px-5">Order</th>
-                        <th className="py-3 px-5">Customer / Helper</th>
+                        <th className="py-3 px-5">Customer / {helperLabel}</th>
                         <th className="py-3 px-5 text-right">Duration</th>
                       </tr>
                     </thead>
@@ -12574,10 +12635,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   <div>
                     <h3 className="font-extrabold text-base text-gray-900">
-                      Customer & Helper Fee Suggestions (কাস্টমার ও হেলপার মতামত)
+                      Customer &amp; {helperLabel} Fee Suggestions (কাস্টমার ও {helperLabel} মতামত)
                     </h3>
                     <p className="text-xs text-gray-500 font-medium">
-                      ফি সংক্রান্ত সমস্ত কাস্টমার ও হেলপার মতামত ও ফি ব্যাক প্রস্তাবনার তালিকা
+                      ফি সংক্রান্ত সমস্ত কাস্টমার ও {helperLabel} মতামত ও ফি ব্যাক প্রস্তাবনার তালিকা
                     </p>
                   </div>
                 </div>
@@ -12626,7 +12687,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   : 'bg-blue-100 text-blue-800'
                                   }`}
                               >
-                                {sug.userRole === 'helper' ? 'Helper' : 'Customer'}
+                                {sug.userRole === 'helper' ? helperLabel : 'Customer'}
                               </span>
                             </td>
                             <td className="p-3.5 font-semibold text-gray-700">{sug.category}</td>
@@ -12826,7 +12887,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             showAlert(
               'সাব-এরিয়া সংরক্ষিত',
-              `"${savedArea.name}" এলাকা ও অ্যাডমিন/হেলপার অ্যাসাইনমেন্ট সফলভাবে সেভ করা হয়েছে।`,
+              `"${savedArea.name}" এলাকা ও অ্যাডমিন/${helperLabel} অ্যাসাইনমেন্ট সফলভাবে সেভ করা হয়েছে।`,
               'success'
             );
 

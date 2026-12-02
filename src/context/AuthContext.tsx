@@ -523,6 +523,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // 1. Immediately build and apply profile from local cache/memory so React state has user instantly
       let profile = buildProfile(fbUser, currentSavedMode);
+      // Fetch admin-configured helper display name once per login session (no-op if cached for this login)
+      fallbackStore.fetchHelperDisplayNameOnLogin(fbUser.uid).catch(() => {});
       if (profile.displayName && !fbUser.displayName) {
         updateProfile(fbUser, { displayName: profile.displayName }).catch(() => {});
       }
@@ -656,6 +658,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setUser(null);
         fallbackStore.currentUserId = null;
+        fallbackStore.resetHelperDisplayNameSession();
         fallbackStore.teardownListeners(); // Clean up all listeners on logout
       }
       authReady = true;
@@ -875,6 +878,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           fallbackStore.saveUser(demoProfile);
           setUser(demoProfile);
           fallbackStore.currentUserId = demoProfile.uid;
+          fallbackStore.fetchHelperDisplayNameOnLogin(demoProfile.uid, { force: true }).catch(() => {});
           const demoRole: 'customer' | 'helper' | 'admin' = demoProfile.isAdmin
             ? 'admin'
             : demoProfile.isHelper
@@ -918,6 +922,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 localStorage.setItem('jamanot_active_user_uid', nativeRes.user.uid);
               }
               fallbackStore.currentUserId = nativeRes.user.uid;
+              fallbackStore.fetchHelperDisplayNameOnLogin(nativeRes.user.uid, { force: true }).catch(() => {});
 
               let profile = buildProfile(nativeRes.user, savedMode, { displayName, email, photoUrl });
               applyProfile(profile, savedMode);
@@ -979,6 +984,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem('jamanot_active_user_uid', res.user.uid);
           }
           fallbackStore.currentUserId = res.user.uid;
+          fallbackStore.fetchHelperDisplayNameOnLogin(res.user.uid, { force: true }).catch(() => {});
 
           // Build and apply immediately
           let profile = buildProfile(res.user, savedMode);
@@ -1086,6 +1092,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('jamanot_active_user_uid', res.user.uid);
         }
         fallbackStore.currentUserId = res.user.uid;
+        fallbackStore.fetchHelperDisplayNameOnLogin(res.user.uid, { force: true }).catch(() => {});
         let profile = buildProfile(res.user, savedMode);
         applyProfile(profile, savedMode);
         setIsAuthModalOpen(false);
@@ -1133,6 +1140,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('jamanot_active_user_uid', res.user.uid);
         }
         fallbackStore.currentUserId = res.user.uid;
+        fallbackStore.fetchHelperDisplayNameOnLogin(res.user.uid, { force: true }).catch(() => {});
         let profile = buildProfile({ ...res.user, displayName: name.trim() } as any, savedMode);
         applyProfile(profile, savedMode);
         setIsAuthModalOpen(false);
@@ -1188,6 +1196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setUser(null);
     fallbackStore.currentUserId = null;
+    fallbackStore.resetHelperDisplayNameSession();
     fallbackStore.teardownListeners(); // Stop all Firestore listeners & clean memory/caches on logout
     setActiveModeState('customer');
   };

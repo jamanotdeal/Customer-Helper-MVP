@@ -18,6 +18,7 @@ import { HelperRetailerDetailsModal } from './HelperRetailerDetailsModal';
 import { formatItemQuantityUnit, calculateOrderProductCost } from '@/lib/itemUtils';
 import { EditOrderDetailsModal } from './EditOrderDetailsModal';
 import { getOrderStoreInfo } from '@/utils/orderUtils';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 
 interface HelperActiveOrderViewProps {
@@ -37,6 +38,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   activeOrdersCount,
   activeOrderLimit,
 }) => {
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
   const [liveOrder, setLiveOrder] = useState<Order>(() => fallbackStore.resolveOrderLocations(rawOrder));
 
   useEffect(() => {
@@ -580,8 +582,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             {
               status: 'CANCELED',
               timestamp: new Date().toISOString(),
-              actor: order.helperName || 'Helper',
-              note: 'হেলপার অর্ডার বাতিল করেছেন',
+              actor: order.helperName || helperLabel,
+              note: `${helperLabel} অর্ডার বাতিল করেছেন`,
             },
           ],
         }),
@@ -681,14 +683,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             id: `sh-${Date.now()}`,
             status: 'CANCELED' as OrderStatus,
             timestamp: new Date().toISOString(),
-            actor: `Helper (${order.helperName || 'Helper'})`,
+            actor: `${helperLabel} (${order.helperName || helperLabel})`,
             note: `সকল পণ্য বাতিল হওয়ায় পুরো অর্ডার বাতিল করা হয়েছে (সর্বশেষ পণ্য: ${itemName})`,
           };
           await fallbackStore.updateOrder(order.id, (o) => ({
             ...o,
             status: 'CANCELED',
             cancelledAt: new Date().toISOString(),
-            cancellationReason: `হেলপার পণ্য বাতিল করেছেন (${itemName})`,
+            cancellationReason: `${helperLabel} পণ্য বাতিল করেছেন (${itemName})`,
             additionalNote: '',
             productCost: 0,
             statusHistory: [...(o.statusHistory || []), cancelHistoryItem],
@@ -708,7 +710,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   {
                     status: 'CANCELED',
                     timestamp: new Date().toISOString(),
-                    actor: order.helperName || 'Helper',
+                    actor: order.helperName || helperLabel,
                     note: 'মূল অর্ডার বাতিল হওয়ায় দোকান অর্ডার বাতিল করা হয়েছে',
                   },
                 ],
@@ -731,7 +733,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
               id: `sh-${Date.now()}`,
               status: o.status,
               timestamp: new Date().toISOString(),
-              actor: `Helper (${order.helperName || 'Helper'})`,
+              actor: `${helperLabel} (${order.helperName || helperLabel})`,
               note: `পণ্য বাতিল করা হয়েছে: ${itemName}`,
             },
           ],
@@ -750,14 +752,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           id: `sh-${Date.now()}`,
           status: 'CANCELED' as OrderStatus,
           timestamp: new Date().toISOString(),
-          actor: `Helper (${order.helperName || 'Helper'})`,
+          actor: `${helperLabel} (${order.helperName || helperLabel})`,
           note: `সকল পণ্য বাতিল হওয়ায় পুরো অর্ডার বাতিল করা হয়েছে (সর্বশেষ পণ্য: ${itemName})`,
         };
         await fallbackStore.updateOrder(order.id, (o) => ({
           ...o,
           status: 'CANCELED',
           cancelledAt: new Date().toISOString(),
-          cancellationReason: `হেলপার পণ্য বাতিল করেছেন (${itemName})`,
+          cancellationReason: `${helperLabel} পণ্য বাতিল করেছেন (${itemName})`,
           items: [],
           productCost: 0,
           statusHistory: [...(o.statusHistory || []), cancelHistoryItem],
@@ -777,7 +779,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                 {
                   status: 'CANCELED',
                   timestamp: new Date().toISOString(),
-                  actor: order.helperName || 'Helper',
+                  actor: order.helperName || helperLabel,
                   note: 'মূল অর্ডার বাতিল হওয়ায় দোকান অর্ডার বাতিল করা হয়েছে',
                 },
               ],
@@ -810,7 +812,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   {
                     status: 'CANCELED',
                     timestamp: new Date().toISOString(),
-                    actor: order.helperName || 'Helper',
+                    actor: order.helperName || helperLabel,
                     note: `দোকানের পণ্য (${itemName}) বাতিল করা হয়েছে`,
                   },
                 ],
@@ -838,7 +840,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                     {
                       status: prev.status,
                       timestamp: new Date().toISOString(),
-                      actor: order.helperName || 'Helper',
+                      actor: order.helperName || helperLabel,
                       note: `পণ্য (${itemName}) বাদ দেওয়া হয়েছে`,
                     },
                   ],
@@ -902,14 +904,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         id: `sh-${Date.now()}`,
         status: order.status,
         timestamp: nowIso,
-        actor: `Helper (${order.helperName || 'Helper'})`,
+        actor: `${helperLabel} (${order.helperName || helperLabel})`,
         note: `পণ্য বাতিল করা হয়েছে: ${itemName}`,
       };
       const editItem: OrderEditHistoryItem = {
         id: `ed-${Date.now()}`,
         timestamp: nowIso,
         editedBy: 'helper',
-        editedByName: order.helperName || 'Helper',
+        editedByName: order.helperName || helperLabel,
         changes: [
           {
             field: 'Items',
@@ -959,8 +961,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
               {
                 status: 'CANCELED',
                 timestamp: new Date().toISOString(),
-                actor: order.helperName || 'Helper',
-                note: 'হেলপার পণ্যগুলো কাস্টমে রূপান্তর করেছেন',
+                actor: order.helperName || helperLabel,
+                note: `${helperLabel} পণ্যগুলো কাস্টমে রূপান্তর করেছেন`,
               },
             ],
           }),
@@ -1020,7 +1022,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   {
                     status: 'CANCELED',
                     timestamp: new Date().toISOString(),
-                    actor: order.helperName || 'Helper',
+                    actor: order.helperName || helperLabel,
                     note: `পণ্য (${itemName}) কাস্টমে রূপান্তর করা হয়েছে`,
                   },
                 ],
@@ -1850,7 +1852,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             id: `eh-${Date.now()}`,
             timestamp: new Date().toISOString(),
             editedBy: 'helper' as const,
-            editedByName: o.helperName || 'Helper',
+            editedByName: o.helperName || helperLabel,
             changes,
           },
         ],
@@ -1860,7 +1862,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             id: `sh-${Date.now()}`,
             status: o.status,
             timestamp: new Date().toISOString(),
-            actor: `Helper (${o.helperName || 'Helper'})`,
+            actor: `${helperLabel} (${o.helperName || helperLabel})`,
             note: `${type === 'pickup' ? 'Pickup' : 'Delivery'} address updated to: ${locWithId.address}`,
           },
         ],
@@ -1916,7 +1918,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
       const isStoreNonAccepting = placeOrderShop.canReceiveOrders === false;
       const initialStatus: ShopOrderStatus = isStoreNonAccepting ? 'ACCEPTED' : 'PENDING';
-      const statusNote = isStoreNonAccepting ? 'Helper added cost (store cannot accept requests in app)' : 'Helper sent request to store';
+      const statusNote = isStoreNonAccepting ? `${helperLabel} added cost (store cannot accept requests in app)` : `${helperLabel} sent request to store`;
 
       const newShopOrder: ShopOrder = {
         id: shopOrderDraftIdRef.current || `so-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
@@ -1924,7 +1926,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         shopId: placeOrderShop.id,
         shopName: placeOrderShop.name,
         helperId: order.helperId || '',
-        helperName: order.helperName || 'Helper',
+        helperName: order.helperName || helperLabel,
         requestText: itemsListText,
         helperNote: storeInstructionNote.trim() || undefined,
         status: initialStatus,
@@ -1943,7 +1945,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         })),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
-        statusHistory: [{ status: initialStatus, timestamp: new Date().toISOString(), actor: order.helperName || 'Helper', note: statusNote }],
+        statusHistory: [{ status: initialStatus, timestamp: new Date().toISOString(), actor: order.helperName || helperLabel, note: statusNote }],
       };
       shopOrderDraftIdRef.current = newShopOrder.id;
       const result = await fallbackStore.addShopOrder(newShopOrder);
@@ -2312,7 +2314,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           id: `sh-${Date.now()}`,
           status: newStatus,
           timestamp: new Date().toISOString(),
-          actor: `Helper (${o.helperName || 'Helper'})`,
+          actor: `${helperLabel} (${o.helperName || helperLabel})`,
           note: note || `Status updated to ${newStatus}`,
         },
       ];
@@ -2666,7 +2668,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           id: `sh-${Date.now()}`,
           status: o.status,
           timestamp: new Date().toISOString(),
-          actor: `Helper (${o.helperName || 'Helper'})`,
+          actor: `${helperLabel} (${o.helperName || helperLabel})`,
           note: `Delivery fee adjusted to ৳${val}${feeReason.trim() ? `: ${feeReason.trim()}` : ''}`,
         },
       ];
@@ -2717,7 +2719,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           id: `sh-${Date.now()}`,
           status: o.status,
           timestamp: new Date().toISOString(),
-          actor: `Helper (${o.helperName || 'Helper'})`,
+          actor: `${helperLabel} (${o.helperName || helperLabel})`,
           note: `Requested order cancellation. Reason: ${cancelReason.trim()}`,
         },
       ],
@@ -3462,8 +3464,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                 <div className="pt-2 border-t border-gray-100 animate-in fade-in duration-300">
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-red-100 via-rose-50 to-red-100 border-2 border-red-300 space-y-1.5 text-center">
                     <p className="text-sm font-black text-red-800">🚫 অর্ডারটি নেওয়া হয়ে গেছে!</p>
-                    <p className="text-xs font-semibold text-red-600">এই অর্ডারটি অন্য একজন হেলপার গ্রহণ করেছেন। আর অ্যাক্সেপ্ট করা সম্ভব নয়।</p>
-                    <p className="text-[10px] font-bold text-red-400 uppercase tracking-wide">Accepted by another helper</p>
+                    <p className="text-xs font-semibold text-red-600">এই অর্ডারটি অন্য একজন {helperLabel} গ্রহণ করেছেন। আর অ্যাক্সেপ্ট করা সম্ভব নয়।</p>
+                    <p className="text-[10px] font-bold text-red-400 uppercase tracking-wide">Accepted by another {helperLower}</p>
                   </div>
                 </div>
               )}
@@ -4766,7 +4768,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                           </div>
                         )}
                         <div className="flex items-start justify-between gap-2 min-w-0">
-                          <p className="text-[11px] text-gray-700 flex-1 min-w-0 whitespace-normal break-words" title={order.pickupLocation?.address || 'Local Helper Area'}>
+                          <p className="text-[11px] text-gray-700 flex-1 min-w-0 whitespace-normal break-words" title={order.pickupLocation?.address || `Local ${helperLabel} Area`}>
                             <strong className="font-extrabold text-emerald-800">Pickup: </strong>
                             <span>{order.pickupLocation.address}</span>
                             {order.isStoreClosedAtOrder && (
@@ -5118,7 +5120,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                                         id: `sh-${Date.now()}`,
                                         status: o.status,
                                         timestamp: new Date().toISOString(),
-                                        actor: `Helper (${o.helperName || 'Helper'})`,
+                                        actor: `${helperLabel} (${o.helperName || helperLabel})`,
                                         note: `Customer agreed to calculated delivery fee ৳${totalDeliveryFee}`,
                                       },
                                     ],
@@ -5629,7 +5631,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             </div>
 
             <p className="text-xs text-gray-600 leading-relaxed font-medium">
-              হেলপার সরাসরি অর্ডার বাতিল করতে পারে না। অনুগ্রহ করে বাতিলের কারণটি বিশদভাবে লিখুন, যাতে এডমিন সেটি দেখে অনুমোদন করতে পারেন:
+              {helperLabel} সরাসরি অর্ডার বাতিল করতে পারে না। অনুগ্রহ করে বাতিলের কারণটি বিশদভাবে লিখুন, যাতে এডমিন সেটি দেখে অনুমোদন করতে পারেন:
             </p>
 
             <form onSubmit={handleConfirmCancellationRequest} className="space-y-3">
@@ -6098,7 +6100,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                       shopId: target.sid,
                       shopName: target.storeName,
                       helperId: order.helperId || '',
-                      helperName: order.helperName || 'Helper',
+                      helperName: order.helperName || helperLabel,
                       requestText: target.itemsText,
                       sellerName: target.storeName,
                       status: initialStatus,
@@ -7657,7 +7659,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                       shopId: storePriceModalShopId,
                       shopName,
                       helperId: order.helperId || '',
-                      helperName: order.helperName || 'Helper',
+                      helperName: order.helperName || helperLabel,
                       requestText: itemsText,
                       sellerName: shopName,
                       status: 'ACCEPTED',
@@ -7746,7 +7748,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
               </div>
               <div>
                 <h3 className="font-bold text-base text-gray-900">Add Custom Cost</h3>
-                <p className="text-[11px] text-gray-500 font-medium">Helper purchased item cost and seller details</p>
+                <p className="text-[11px] text-gray-500 font-medium">{helperLabel} purchased item cost and seller details</p>
               </div>
             </div>
             <form
@@ -7799,7 +7801,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                     shopId: effectiveShop ? effectiveShop.id : 'myself',
                     shopName: effectiveShop ? effectiveShop.name : 'MySelf',
                     helperId: order.helperId || '',
-                    helperName: order.helperName || 'Helper',
+                    helperName: order.helperName || helperLabel,
                     requestText: itemsListText,
                     sellerName: customSellerName.trim(),
                     sellerPhone: customSellerPhone.trim(),

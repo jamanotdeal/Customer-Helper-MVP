@@ -46,6 +46,7 @@ import {
 import { AssignHelperModal } from './AssignHelperModal';
 import { AdminStoreOrderDetailsModal } from './AdminStoreOrderDetailsModal';
 import { AdminOrderItemsSection } from './AdminOrderItemsSection';
+import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminOrderDetailsModalProps {
   orderId: string;
@@ -58,6 +59,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
   onClose,
   onOrderDeleted,
 }) => {
+  const { label: helperLabel, lower: helperLower } = useHelperLabel();
   const { showAlert, showConfirm } = useModal();
   const { user: currentUser } = useAuth();
   const isSuperAdmin = currentUser?.isSuperAdmin ?? false;
@@ -261,7 +263,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
 
         // 3. Helper Marker
         if (hLat && hLng) {
-          const helperName = helperUser?.displayName || 'Assigned Helper';
+          const helperName = helperUser?.displayName || `Assigned ${helperLabel}`;
           const helperHtml = `
             <div style="position: relative; display: flex; flex-direction: column; align-items: center; width: 110px; height: 50px; pointer-events: none;">
               <div style="background: #3b82f6; color: white; font-size: 10px; font-weight: 900; padding: 3px 6px; border-radius: 8px; border: 2px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.4); white-space: nowrap;">
@@ -279,7 +281,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
               iconAnchor: [55, 48],
             }),
           }).addTo(map);
-          helperMarker.bindPopup(`<b>🛵 Helper:</b><br/>${helperName}`);
+          helperMarker.bindPopup(`<b>🛵 ${helperLabel}:</b><br/>${helperName}`);
           layersRef.current.push(helperMarker);
           boundsPoints.push([hLat, hLng]);
         }
@@ -1342,7 +1344,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                       className="py-1.5 px-2.5 rounded-xl bg-indigo-900 hover:bg-indigo-950 text-white font-extrabold text-[11px] shadow-2xs transition-all flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
-                      <span>{order.helperId ? 'Reassign Helper' : 'Assign Helper'}</span>
+                      <span>{order.helperId ? `Reassign ${helperLabel}` : `Assign ${helperLabel}`}</span>
                     </button>
                     <select
                       value={selectedStatusInput}
@@ -1431,7 +1433,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                     <Bike className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
                     {order.helperId ? (
                       <>
-                        <span className="font-black text-xs text-slate-900 truncate">{order.helperName || 'Helper'}</span>
+                        <span className="font-black text-xs text-slate-900 truncate">{order.helperName || helperLabel}</span>
                         {helperInfo?.labels && helperInfo.labels.length > 0 && helperInfo.labels.map((lbl) => (
                           <span key={lbl} className="px-1.5 py-0.2 rounded bg-indigo-100 text-indigo-950 font-extrabold text-[9px] border border-indigo-200">
                             🏷️ {lbl}
@@ -1441,7 +1443,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                     ) : (
                       <span className="font-extrabold text-xs text-amber-700 flex items-center gap-1">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                        <span>No Helper Assigned</span>
+                        <span>No {helperLabel} Assigned</span>
                       </span>
                     )}
                   </div>
@@ -1469,7 +1471,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                   </div>
                 ) : (
                   <p className="text-[10px] text-amber-800 font-medium">
-                    Use &quot;Assign Helper&quot; above to assign an active helper.
+                    Use &quot;Assign {helperLabel}&quot; above to assign an active {helperLower}.
                   </p>
                 )}
               </div>
@@ -1733,7 +1735,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                               {helperLocation?.lat && helperLocation?.lng && (
                                 <div className="flex items-center gap-1">
                                   <span className="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block shadow-xs"></span>
-                                  <span>Helper</span>
+                                  <span>{helperLabel}</span>
                                 </div>
                               )}
                             </div>
@@ -1754,7 +1756,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                     <div className="p-3 rounded-xl bg-purple-50 border border-purple-200 text-purple-950 font-medium">
                       <span className="font-black text-purple-900 block mb-0.5 flex items-center space-x-1">
                         <FileText className="w-3.5 h-3.5 text-purple-700" />
-                        <span>Helper Private Note (🔒 Customer hidden):</span>
+                        <span>{helperLabel} Private Note (🔒 Customer hidden):</span>
                       </span>
                       <p className="text-xs text-purple-950 font-semibold">{order.helperNote}</p>
                     </div>
@@ -1816,7 +1818,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                       >
                         <h4 className="font-extrabold text-xs text-purple-950 uppercase tracking-wider flex items-center space-x-1.5">
                           <ShoppingBag className="w-4 h-4 text-purple-700" />
-                          <span>Helper Store Requests ({shopPrices.length})</span>
+                          <span>{helperLabel} Store Requests ({shopPrices.length})</span>
                         </h4>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="px-2.5 py-0.5 rounded-full bg-purple-200 text-purple-900 font-extrabold text-[10px]">
@@ -1900,7 +1902,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
             {(() => {
               const feeRows: { label: string; value: string | number; color?: string }[] = [
                 {
-                  label: `Product Cost (${shopTotal > 0 ? `${activeShopOrders.length} store req` : calculatedProductCost > 0 ? 'helper items' : 'none'})`,
+                  label: `Product Cost (${shopTotal > 0 ? `${activeShopOrders.length} store req` : calculatedProductCost > 0 ? `${helperLower} items` : 'none'})`,
                   value: calculatedProductCost > 0 ? `৳${calculatedProductCost}` : '৳0',
                   color: calculatedProductCost > 0 ? 'text-gray-900 font-black' : 'text-gray-400',
                 },
@@ -2028,7 +2030,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                           <p className="text-[9px] text-gray-400 truncate">Items total</p>
                         </div>
                         <div className="p-2 rounded-xl bg-indigo-50 border border-indigo-200 text-center">
-                          <span className="text-[9px] font-bold text-indigo-700 uppercase block">Helper ({pricingSettings.helperCommissionPercent}%)</span>
+                          <span className="text-[9px] font-bold text-indigo-700 uppercase block">{helperLabel} ({pricingSettings.helperCommissionPercent}%)</span>
                           <span className="text-xs font-black text-indigo-900">৳{helperCommissionAmount}</span>
                           <p className="text-[9px] text-indigo-600 truncate">
                             {isCanceledOrder ? 'Canceled' : isFreeDeliv ? `Subsidy (৳${baseFeeForCommission})` : `of ৳${baseFeeForCommission}`}
@@ -2159,7 +2161,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                             </span>
                           </div>
                           <div className="px-2.5 py-1.5 rounded-lg bg-white border border-gray-200 flex items-center justify-between gap-1">
-                            <span className="font-bold text-gray-600">Helper Comm.</span>
+                            <span className="font-bold text-gray-600">{helperLabel} Comm.</span>
                             <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase ${order.isHelperPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                               {order.isHelperPaid ? 'Settled' : 'Due'}
                             </span>
@@ -2225,7 +2227,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                 <div className="flex items-center justify-between font-extrabold">
                   <span className="flex items-center space-x-1.5">
                     <AlertTriangle className={`w-4 h-4 ${order.feeAdjustment.status === 'APPROVED' ? 'text-emerald-600' : 'text-amber-600'}`} />
-                    <span>Helper Delivery Fee Adjustment</span>
+                    <span>{helperLabel} Delivery Fee Adjustment</span>
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${order.feeAdjustment.status === 'APPROVED'
                     ? 'bg-emerald-200 text-emerald-900'
@@ -2539,7 +2541,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
               <div className="p-3.5 rounded-2xl bg-indigo-50/70 border border-indigo-200 flex items-center justify-between">
                 <div>
                   <span className="text-xs font-black text-indigo-950 block">Two-Way Delivery (দ্বিমুখী অর্ডার)</span>
-                  <span className="text-[11px] text-indigo-700 font-medium">হেলপার পার্সেল নিয়ে ফেরত আসবেন</span>
+                  <span className="text-[11px] text-indigo-700 font-medium">{helperLabel} পার্সেল নিয়ে ফেরত আসবেন</span>
                 </div>
                 <button
                   type="button"
