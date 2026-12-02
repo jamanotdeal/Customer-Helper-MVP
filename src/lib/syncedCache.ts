@@ -1,8 +1,9 @@
 /**
- * The admin's saved copy of every order and shop order, kept on the device
- * between visits (see FallbackStore._syncedScan). IndexedDB, because the
- * history is several MB and localStorage holds about 5M characters in the
- * WebView, shared with everything else.
+ * Saved copies of whole collections, kept on the device between visits and
+ * brought up to date from the server change log (see FallbackStore._syncedRead):
+ * the admin's orders and shop orders, and the product catalogue. IndexedDB,
+ * because the admin history is several MB and localStorage holds about 5M
+ * characters in the WebView, shared with everything else.
  *
  * Best effort throughout: if IndexedDB is missing, blocked or full, loads
  * return null and saves do nothing, and the caller reads the full collection
@@ -13,7 +14,7 @@
 export type Stamp = { s: number; n: number };
 
 export type SavedHistory = {
-  /** The admin it belongs to; another account on the device starts afresh. */
+  /** Whose copy it is (an admin's uid, or PUBLIC_COPY); another owner starts afresh. */
   uid: string;
   /** Newest change-log entry this copy includes (null: the log was empty). */
   cursor: Stamp | null;
@@ -23,7 +24,10 @@ export type SavedHistory = {
   docs: Record<string, any>;
 };
 
-const DB_NAME = 'jamanot_admin_history';
+/** Owner of copies anyone may hold, like the product catalogue. */
+export const PUBLIC_COPY = '*';
+
+const DB_NAME = 'jamanot_synced_copies';
 const STORE = 'collections';
 
 function open(): Promise<IDBDatabase | null> {
@@ -76,7 +80,7 @@ export async function saveHistory(collection: string, history: SavedHistory): Pr
   await run('readwrite', (s) => s.put(history, collection));
 }
 
-/** On sign-out: the copy holds customers' orders, so it must not stay behind. */
+/** On sign-out: the admin's copy holds customers' orders, so nothing stays behind. */
 export async function clearHistory(): Promise<void> {
   await run('readwrite', (s) => s.clear());
 }

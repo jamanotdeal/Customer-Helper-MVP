@@ -31,7 +31,7 @@ import {
 import type { Query, QuerySnapshot, QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 // Reads go through the meter (see firestoreMetered.ts) so their cost can be attributed.
 import { onSnapshot, getDocs, getDoc, getDocFromServer, startReadStatsUpload, countEvent } from './firestoreMetered';
-import { loadHistory, saveHistory, stampOf, compareStamps, type Stamp, type SavedHistory } from './adminHistoryCache';
+import { loadHistory, saveHistory, stampOf, compareStamps, PUBLIC_COPY, type Stamp, type SavedHistory } from './syncedCache';
 import {
   getMessaging,
   getToken,
@@ -85,8 +85,11 @@ import {
   setCachedHelperLabel,
 } from './helperLabel';
 
-/** How old the admin's saved order history may get before it is read in full again. */
-const ADMIN_HISTORY_FULL_READ_MS = 24 * 60 * 60 * 1000;
+/** How old a saved copy (admin history, catalogue) may get before it is read in full again. */
+const SYNCED_COPY_FULL_READ_MS = 24 * 60 * 60 * 1000;
+
+/** Collections whose writes the syncLog* functions record. */
+type SyncedPath = 'orders' | 'shopOrders' | 'store_products';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyDSN_Q5PTgnL7nTm0Ni1yktCculx6jlRYY',
@@ -1173,46 +1176,153 @@ class FallbackStore {
   }
 
   /**
-   * Starts an always-on realtime listener on the store_products collection for
-   * unauthenticated/guest visitors. This ensures that any admin create, edit or
-   * delete operation is reflected instantly on the customer-facing store pages
-   * even before the user logs in.
-   *
-   * The listener is torn down in initListenersForRole() because customer and
-   * admin roles attach their own full-collection listener that supersedes it.
+   * Keeps the catalogue live for unauthenticated/guest visitors, so an admin's
+   * create, edit or delete reaches the store pages even before they log in
+   * (see _startProductsSync). Torn down in initListenersForRole(), which
+   * starts the customer's or admin's own.
    */
   private _startGuestProductsListener() {
     if (typeof window === 'undefined') return;
     if (this._unsubGuestProductsListener) return; // already running
-    try {
-      const unsub = onSnapshot(
-        collection(db, 'store_products'),
+    const stop = this._startProductsSync(() => {
+      // Nothing live any more: let loadStoreProducts read the catalogue itself.
+      if (this._unsubGuestProductsListener === stop) this._unsubGuestProductsListener = null;
+    });
+    this._unsubGuestProductsListener = stop;
+  }
+
+  /**
+   * Keeps this.storeProducts live for a customer or a visitor without
+   * downloading the whole catalogue (672 products in December 2026) on every
+   * launch, which was 158K of the 605K metered reads on 2026-12-01.
+   *
+   * The catalogue comes from the copy saved on the device plus the products
+   * changed since (_syncedRead). After that, live updates come from the change
+   * log: a listener on the entries newer than the copy, each fetched as it
+   * arrives, so the session pays per change instead of per product.
+   *
+   * Until the log has entries (syncLogStoreProducts not deployed yet, or no
+   * product changed since), or if its listener fails, it listens to the whole
+   * collection as before. `onFail` runs if nothing live is left. Returns stop.
+   */
+  private _startProductsSync(onFail?: () => void): () => void {
+    const PATH = 'store_products';
+    let stopped = false;
+    let unsub: (() => void) | null = null;
+    const stop = () => {
+      stopped = true;
+      if (unsub) {
+        try { unsub(); } catch { /* ignore */ }
+        unsub = null;
+      }
+    };
+    const setProduct = (docId: string, data: DocumentData) => {
+      const p = data as StoreProduct;
+      const id = p.id || docId;
+      this.storeProducts.set(id, { ...p, id });
+    };
+
+    const listenToWholeCatalogue = () => {
+      if (stopped) return;
+      unsub = onSnapshot(
+        collection(db, PATH),
         (snapshot) => {
-          // Skip if a role-scoped listener has already taken over
-          if (this._listenersRole) return;
           snapshot.docChanges().forEach((change) => {
-            if (change.type === 'removed') {
-              this.storeProducts.delete(change.doc.id);
-            } else {
-              const p = change.doc.data() as StoreProduct;
-              const id = p.id || change.doc.id;
-              this.storeProducts.set(id, { ...p, id });
-            }
+            if (change.type === 'removed') this.storeProducts.delete(change.doc.id);
+            else setProduct(change.doc.id, change.doc.data());
           });
           this._storeProductsCachedAt = Date.now();
           this.notify();
         },
         (err) => {
-          // A failed listener is finished for good: let loadStoreProducts read
-          // the catalogue itself again.
-          console.warn('[Firestore] store_products (guest) sync note:', err);
-          if (this._unsubGuestProductsListener === unsub) this._unsubGuestProductsListener = null;
+          console.warn('[Firestore] store_products realtime sync note:', err);
+          unsub = null;
+          onFail?.();
         }
       );
-      this._unsubGuestProductsListener = unsub;
-    } catch (err) {
-      console.warn('[Firestore] Could not start guest products listener:', err);
-    }
+    };
+
+    const run = async () => {
+      const saved = await loadHistory(PATH, PUBLIC_COPY);
+      if (!saved?.cursor && !(await this._newestSyncLogStamp(PATH))) {
+        listenToWholeCatalogue();
+        return;
+      }
+      const { docs, cursor, fullAt } = await this._syncedRead(PATH, PUBLIC_COPY);
+      if (stopped) return;
+      // The copy is the catalogue as the server has it: it replaces whatever
+      // the localStorage copy showed meanwhile, deleted products included.
+      this.storeProducts.clear();
+      Object.entries(docs).forEach(([docId, data]) => setProduct(docId, data));
+      this._storeProductsCachedAt = Date.now();
+      this.notify();
+      if (!cursor) {
+        listenToWholeCatalogue();
+        return;
+      }
+
+      // Live: log entries newer than the copy. `seen` is the newest entry
+      // received; the saved cursor only moves past entries whose products
+      // have been fetched, so closing the app mid-fetch loses nothing.
+      let seen: Stamp = cursor;
+      const pending = new Set<string>();
+      let flushing = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const schedule = (ms: number) => {
+        if (timer === null) timer = setTimeout(() => { timer = null; flush(); }, ms);
+      };
+      const flush = async () => {
+        if (flushing || stopped || pending.size === 0) return;
+        flushing = true;
+        const ids = Array.from(pending);
+        pending.clear();
+        const upTo = seen;
+        const before = new Map(ids.map((id) => [id, docs[id]]));
+        try {
+          await this._fetchLogged(PATH, ids, docs);
+          if (stopped) return;
+          ids.forEach((id) => {
+            if (docs[id]) setProduct(id, docs[id]);
+            else this.storeProducts.delete((before.get(id) as StoreProduct | undefined)?.id || id);
+          });
+          this._storeProductsCachedAt = Date.now();
+          this.notify();
+          await saveHistory(PATH, { uid: PUBLIC_COPY, cursor: upTo, fullAt, docs });
+        } catch (err) {
+          console.warn('[Firestore] store_products change fetch note:', err);
+          ids.forEach((id) => pending.add(id));
+          schedule(5000);
+        } finally {
+          flushing = false;
+          if (pending.size > 0) schedule(300);
+        }
+      };
+
+      if (stopped) return;
+      unsub = onSnapshot(
+        query(collection(db, 'syncLog', PATH, 'docs'), where('syncAt', '>', new Timestamp(cursor.s, cursor.n))),
+        (snap) => {
+          snap.docChanges().forEach((change) => {
+            if (change.type === 'removed') return;
+            pending.add(change.doc.id);
+            const at = stampOf(change.doc.get('syncAt'));
+            if (at && compareStamps(at, seen) > 0) seen = at;
+          });
+          if (pending.size > 0) schedule(300);
+        },
+        (err) => {
+          console.warn('[Firestore] store_products change log note; listening to the whole catalogue:', err);
+          unsub = null;
+          listenToWholeCatalogue();
+        }
+      );
+    };
+
+    run().catch((err) => {
+      console.warn('[Firestore] store_products sync note; listening to the whole catalogue:', err);
+      if (!unsub) listenToWholeCatalogue();
+    });
+    return stop;
   }
 
   /** Tears down the guest products listener once a role-scoped one takes over. */
@@ -2754,7 +2864,11 @@ class FallbackStore {
     // (loadStoreProductsForShop). The collection carries its photos inline —
     // about 22 MB in October 2026 — and all listeners share one connection,
     // so for a helper this held back the order list by ~10 s on every launch.
-    if (role === 'customer' || role === 'admin') {
+    // Customers keep a saved copy and follow the change log
+    // (_startProductsSync); the admin, who edits them, holds them all live.
+    if (role === 'customer') {
+      unsubs.push(this._startProductsSync());
+    } else if (role === 'admin') {
       unsubs.push(
         onSnapshot(
           collection(db, 'store_products'),
@@ -3902,25 +4016,54 @@ class FallbackStore {
     return snap.empty ? null : stampOf(snap.docs[0].get('syncAt'));
   }
 
+  /** Admin: every order or shop order, as documents (see _syncedRead). */
+  private async _syncedScan(path: 'orders' | 'shopOrders'): Promise<{ id: string; data: () => DocumentData }[]> {
+    const { docs } = await this._syncedRead(path, this.currentUserId);
+    return Object.entries(docs).map(([id, data]) => ({ id, data: () => data }));
+  }
+
   /**
-   * Admin: every order or shop order, from the copy saved on this device plus
-   * what changed on the server since. The functions syncLogOrders /
-   * syncLogShopOrders note each write, delete included, at
+   * Fetches the documents of `path` with these ids into `docs`, a chunk of 30
+   * at a time; an id the server no longer has is removed (it was deleted).
+   */
+  private async _fetchLogged(path: SyncedPath, ids: string[], docs: SavedHistory['docs']): Promise<void> {
+    for (let i = 0; i < ids.length; i += 30) {
+      const chunk = ids.slice(i, i + 30);
+      const snap = await getDocs(query(collection(db, path), where(documentId(), 'in', chunk)));
+      const found = new Set<string>();
+      snap.docs.forEach((d) => {
+        found.add(d.id);
+        docs[d.id] = d.data();
+      });
+      chunk.forEach((id) => {
+        if (!found.has(id)) delete docs[id];
+      });
+    }
+  }
+
+  /**
+   * A whole collection, from the copy saved on this device plus what changed
+   * on the server since. The functions syncLogOrders / syncLogShopOrders /
+   * syncLogStoreProducts note each write, delete included, at
    * syncLog/{path}/docs/{id} with the server's time; this reads the entries
-   * newer than the copy and fetches just those documents (one missing from
-   * the server was deleted). Reading both collections in full on every visit
-   * cost ~7,500 reads (204K on 2026-12-01).
+   * newer than the copy and fetches just those documents. Reading the admin's
+   * two collections in full on every visit cost ~7,500 reads (204K on
+   * 2026-12-01), and the catalogue 672 on every customer launch (158K).
    *
    * The whole collection is still read on the first visit, once a day after
    * that (a net under anything the log could ever miss), and whenever the
-   * saved copy is missing, another account's, or unusable.
+   * saved copy is missing, another owner's, or unusable. `owner` is the
+   * admin's uid, or PUBLIC_COPY for the catalogue. The returned cursor is the
+   * newest log entry the copy includes (null while the log is empty).
    */
-  private async _syncedScan(path: 'orders' | 'shopOrders'): Promise<{ id: string; data: () => DocumentData }[]> {
-    const uid = this.currentUserId;
-    const asDocs = (docs: SavedHistory['docs']) => Object.entries(docs).map(([id, data]) => ({ id, data: () => data }));
+  private async _syncedRead(
+    path: SyncedPath,
+    owner: string | null
+  ): Promise<{ docs: SavedHistory['docs']; cursor: Stamp | null; fullAt: number }> {
+    const stillOwner = () => owner === PUBLIC_COPY || (!!owner && this.currentUserId === owner);
 
-    const saved = uid ? await loadHistory(path, uid) : null;
-    if (saved && saved.cursor && Date.now() - saved.fullAt < ADMIN_HISTORY_FULL_READ_MS) {
+    const saved = owner ? await loadHistory(path, owner) : null;
+    if (saved && saved.cursor && Date.now() - saved.fullAt < SYNCED_COPY_FULL_READ_MS) {
       try {
         const entries = await this._readSyncLogSince(path, saved.cursor);
         let cursor: Stamp | null = saved.cursor;
@@ -3928,26 +4071,12 @@ class FallbackStore {
           const at = stampOf(e.get('syncAt'));
           if (compareStamps(at, cursor) > 0) cursor = at;
         });
-        const ids = Array.from(new Set(entries.map((e) => e.id)));
         const docs = saved.docs;
-        for (let i = 0; i < ids.length; i += 30) {
-          const chunk = ids.slice(i, i + 30);
-          const snap = await getDocs(query(collection(db, path), where(documentId(), 'in', chunk)));
-          const found = new Set<string>();
-          snap.docs.forEach((d) => {
-            found.add(d.id);
-            docs[d.id] = d.data();
-          });
-          chunk.forEach((id) => {
-            if (!found.has(id)) delete docs[id];
-          });
-        }
-        if (this.currentUserId === uid) {
-          await saveHistory(path, { ...saved, cursor, docs });
-        }
-        return asDocs(docs);
+        await this._fetchLogged(path, Array.from(new Set(entries.map((e) => e.id))), docs);
+        if (stillOwner()) await saveHistory(path, { ...saved, cursor, docs });
+        return { docs, cursor, fullAt: saved.fullAt };
       } catch (err) {
-        console.warn(`[Firestore] Saved ${path} history could not be brought up to date; reading it all:`, err);
+        console.warn(`[Firestore] Saved ${path} copy could not be brought up to date; reading it all:`, err);
       }
     }
 
@@ -3960,10 +4089,11 @@ class FallbackStore {
     snaps.forEach((d) => {
       docs[d.id] = d.data();
     });
-    if (uid && this.currentUserId === uid) {
-      await saveHistory(path, { uid, cursor, fullAt: Date.now(), docs });
+    const fullAt = Date.now();
+    if (owner && stillOwner()) {
+      await saveHistory(path, { uid: owner, cursor, fullAt, docs });
     }
-    return asDocs(docs);
+    return { docs, cursor, fullAt };
   }
 
   /**
