@@ -1198,7 +1198,12 @@ class FallbackStore {
           this._storeProductsCachedAt = Date.now();
           this.notify();
         },
-        (err) => console.warn('[Firestore] store_products (guest) sync note:', err)
+        (err) => {
+          // A failed listener is finished for good: let loadStoreProducts read
+          // the catalogue itself again.
+          console.warn('[Firestore] store_products (guest) sync note:', err);
+          if (this._unsubGuestProductsListener === unsub) this._unsubGuestProductsListener = null;
+        }
       );
       this._unsubGuestProductsListener = unsub;
     } catch (err) {
@@ -2390,6 +2395,11 @@ class FallbackStore {
       // Customers and the admin hold every product live (initListenersForRole).
       const role = this._listenersRole?.split(':')[0];
       if (role === 'customer' || role === 'admin') return;
+      // A visitor's guest listener holds every product live, and fills the
+      // list as soon as its first snapshot lands. Reading here as well cost a
+      // full catalogue each time a store page opened after the 1-minute TTL:
+      // 53 times (37K reads) on one guest phone on 2026-12-01.
+      if (this._unsubGuestProductsListener) return;
       // Listeners running, or about to: a returning user's screens mount
       // before initListenersForRole runs, and reading here as well downloaded
       // the collection twice on each launch. The cached copy shows meanwhile.
