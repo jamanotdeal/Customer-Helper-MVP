@@ -339,14 +339,14 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
       <div className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-gray-150 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         
         {/* Minimalist Clean Header */}
-        <div className="px-6 py-4 bg-white border-b border-gray-150 flex items-center justify-between shrink-0">
-          <div className="flex items-center space-x-3 flex-wrap">
-            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200">
+        <div className="px-4 sm:px-6 py-4 bg-white border-b border-gray-150 flex items-start sm:items-center justify-between gap-2 shrink-0">
+          <div className="order-2 sm:order-1 flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="p-2 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 shrink-0">
               <Store className="w-4 h-4" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-base sm:text-lg font-extrabold text-gray-900 tracking-tight flex items-center gap-1.5">
+                <h2 className="text-base sm:text-lg font-extrabold text-gray-900 tracking-tight flex items-center gap-1.5 flex-wrap">
                   <span>Store Order</span>
                   <span className="font-mono text-purple-700 bg-purple-50 px-2 py-0.5 rounded-lg text-xs font-black border border-purple-100">
                     #{shopOrder.id.slice(-6)}
@@ -361,7 +361,7 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-gray-500 font-medium mt-0.5">
+              <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-gray-500 font-medium mt-0.5">
                 <span>{new Date(shopOrder.createdAt).toLocaleDateString()} at {new Date(shopOrder.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                 <span>•</span>
                 <span className="text-gray-400">{getElapsedTime(shopOrder.createdAt)}</span>
@@ -369,27 +369,58 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <button
-              onClick={handlePrintSlip}
-              title="Print Order Slip"
-              className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95"
-            >
-              <Printer className="w-3.5 h-3.5 text-gray-500" />
-              <span className="hidden sm:inline">Print Slip</span>
-            </button>
-            <button
-              onClick={onClose}
-              title="Close Modal"
-              className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer active:scale-95 flex items-center justify-center"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handlePrintSlip}
+            title="Print Order Slip"
+            className="order-3 sm:order-2 px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 transition-colors flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95 shrink-0"
+          >
+            <Printer className="w-3.5 h-3.5 text-gray-500" />
+            <span className="hidden sm:inline">Print Slip</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close modal"
+            title="Close Modal"
+            className="order-1 sm:order-3 p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-600 hover:text-gray-900 transition-colors cursor-pointer active:scale-95 flex items-center justify-center shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* Modal Scrollable Body */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1 text-gray-800 text-xs sm:text-sm bg-gray-50/40">
+
+          {currentStatus === 'CANCELED' && (() => {
+            const canceledEntry = [...(shopOrder.statusHistory || [])]
+              .reverse()
+              .find((h) => h.status === 'CANCELED' || (h.status as string) === 'CANCELLED');
+            const reason = canceledEntry?.note?.trim() || shopOrder.note?.trim() || '';
+            return (
+              <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50 text-rose-950 space-y-1.5">
+                <div className="flex items-center justify-between flex-wrap gap-2 font-extrabold text-xs">
+                  <span className="flex items-center gap-1.5 text-rose-700">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Store Order Cancelled{canceledEntry?.actor ? ` (${canceledEntry.actor})` : ''}</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-rose-200 text-rose-900 text-[10px] uppercase">
+                    CANCELED
+                  </span>
+                </div>
+                <p className="text-xs bg-white/80 p-2.5 rounded-xl border border-rose-100 break-words">
+                  {reason ? (
+                    <>
+                      <span className="font-bold text-rose-800">Reason: </span>
+                      <span className="italic">&quot;{reason}&quot;</span>
+                    </>
+                  ) : (
+                    <span className="italic text-rose-700/80">No cancellation reason recorded.</span>
+                  )}
+                </p>
+              </div>
+            );
+          })()}
           
           {/* Quick Context 3-Column Grid */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
