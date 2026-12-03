@@ -1254,14 +1254,14 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
       <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
         <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
           {/* Header */}
-          <div className="p-5 bg-gradient-to-r from-purple-950 via-indigo-900 to-purple-900 text-white flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div className="p-2.5 rounded-2xl bg-white/10 border border-white/20">
-                <ShoppingBag className="w-6 h-6 text-purple-200" />
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-purple-950 via-indigo-900 to-purple-900 text-white flex items-start sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0">
+            <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+              <div className="p-2 sm:p-2.5 rounded-2xl bg-white/10 border border-white/20 shrink-0">
+                <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-purple-200" />
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <h3 className="font-extrabold text-lg">Order-#{order.id}</h3>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center flex-wrap gap-1.5 sm:gap-2">
+                  <h3 className="font-extrabold text-base sm:text-lg break-all">Order-#{order.id}</h3>
                   <span
                     className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${order.status === 'DELIVERED'
                       ? 'bg-emerald-400 text-emerald-950'
@@ -1319,8 +1319,10 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-2xl bg-rose-500/80 hover:bg-rose-600 text-white transition-colors shadow-sm"
+              aria-label="Close modal"
+              className="order-first sm:order-last p-2 rounded-2xl bg-rose-500/80 hover:bg-rose-600 text-white transition-colors shadow-sm shrink-0 cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -1387,6 +1389,105 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                   >
                     {allExpanded ? 'Collapse All' : 'Expand All'}
                   </button>
+                </div>
+              );
+            })()}
+
+            {/* Cancellation Status & Reason Banner (always visible near top when applicable) */}
+            {(() => {
+              const isCanceledStatus =
+                order.status === 'CANCELED' ||
+                (order.status as string) === 'CANCELLED' ||
+                order.cancellationRequest?.status === 'APPROVED';
+
+              const canceledHistoryEntry = [...(order.statusHistory || [])]
+                .reverse()
+                .find((h) => h.status === 'CANCELED' || (h.status as string) === 'CANCELLED');
+
+              const rawHistoryNote = canceledHistoryEntry?.note?.trim() || '';
+              const parsedHistoryReason = rawHistoryNote
+                .replace(/^(Cancelled\.?\s*Reason:|Requested order cancellation\.?\s*Reason:)\s*/i, '')
+                .trim();
+
+              const requestReason = order.cancellationRequest?.reason?.trim() || '';
+              const directReason = order.cancellationReason?.trim() || '';
+              const primaryCancelReason = requestReason || directReason || parsedHistoryReason;
+              const secondaryCancelReason =
+                requestReason && directReason && directReason !== requestReason ? directReason : '';
+              const cancelActor =
+                order.cancellationRequest?.requestedBy || canceledHistoryEntry?.actor || '';
+
+              if (!order.cancellationRequest && !directReason && !isCanceledStatus) {
+                return null;
+              }
+
+              const bannerTitle =
+                order.cancellationRequest?.status === 'PENDING'
+                  ? `Cancellation Requested${cancelActor ? ` by ${cancelActor}` : ''}`
+                  : order.cancellationRequest?.status === 'REJECTED'
+                    ? `Cancellation Request Rejected${cancelActor ? ` (${cancelActor})` : ''}`
+                    : `Order Cancelled${cancelActor ? ` (${cancelActor})` : ''}`;
+
+              const statusBadgeText = order.cancellationRequest
+                ? `Status: ${order.cancellationRequest.status}`
+                : 'CANCELED';
+
+              return (
+                <div className="p-3.5 sm:p-4 rounded-2xl border border-red-200 bg-red-50 text-red-950 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-extrabold">
+                    <span className="flex items-center gap-1.5 text-red-700 min-w-0">
+                      <ShieldAlert className="w-4 h-4 shrink-0" />
+                      <span className="break-words">{bannerTitle}</span>
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      {(order.cancelledAt || canceledHistoryEntry?.timestamp) && isCanceledStatus && (
+                        <span className="px-2 py-0.5 rounded-full bg-white/80 text-red-800 border border-red-200 text-[10px] font-bold">
+                          {formatCreatedAt(order.cancelledAt || canceledHistoryEntry!.timestamp)}
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded-full bg-red-200 text-red-900 text-[10px] uppercase">
+                        {statusBadgeText}
+                      </span>
+                    </div>
+                  </div>
+
+                  {primaryCancelReason ? (
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-red-100 space-y-1">
+                      <p className="text-xs text-red-950 break-words">
+                        <span className="font-extrabold text-red-800 not-italic">Cancellation Reason: </span>
+                        <span className="italic font-medium">&quot;{primaryCancelReason}&quot;</span>
+                      </p>
+                      {secondaryCancelReason && (
+                        <p className="text-[11px] text-red-800 break-words">
+                          <span className="font-bold">Additional Note: </span>
+                          <span className="italic">&quot;{secondaryCancelReason}&quot;</span>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="italic text-red-700/80 bg-white/60 p-2.5 rounded-xl border border-red-100">
+                      No cancellation reason recorded.
+                    </p>
+                  )}
+
+                  {order.cancellationRequest?.status === 'PENDING' && (
+                    <div className="flex flex-wrap sm:flex-nowrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleApproveCancellation}
+                        className="flex-1 py-2 px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-sm transition-all cursor-pointer"
+                      >
+                        Approve Order Cancellation
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRejectCancellation}
+                        className="flex-1 py-2 px-3 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-extrabold transition-all cursor-pointer"
+                      >
+                        Reject Cancellation
+                      </button>
+                    </div>
+                  )}
                 </div>
               );
             })()}
@@ -2184,41 +2285,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
               );
             })()}
 
-            {/* 4. Cancellation / Fee Adjustment Alert Banners */}
-            {order.cancellationRequest && (
-              <div className="p-4 rounded-2xl border border-red-200 bg-red-50 text-red-950 space-y-2">
-                <div className="flex items-center justify-between font-extrabold">
-                  <span className="flex items-center space-x-1.5 text-red-700">
-                    <ShieldAlert className="w-4 h-4" />
-                    <span>Cancellation Requested by {order.cancellationRequest.requestedBy}</span>
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-red-200 text-red-900 text-[10px]">
-                    Status: {order.cancellationRequest.status}
-                  </span>
-                </div>
-                <p className="italic bg-white/70 p-2.5 rounded-xl border border-red-100">
-                  Reason: "{order.cancellationRequest.reason}"
-                </p>
-
-                {order.cancellationRequest.status === 'PENDING' && (
-                  <div className="flex space-x-2 pt-1">
-                    <button
-                      onClick={handleApproveCancellation}
-                      className="flex-1 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-sm transition-all"
-                    >
-                      Approve Order Cancellation
-                    </button>
-                    <button
-                      onClick={handleRejectCancellation}
-                      className="flex-1 py-2 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-extrabold transition-all"
-                    >
-                      Reject Cancellation
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
+            {/* 4. Fee Adjustment Alert Banner */}
             {order.feeAdjustment && (
               <div className={`p-4 rounded-2xl border space-y-2 text-xs ${order.feeAdjustment.status === 'APPROVED'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-950'

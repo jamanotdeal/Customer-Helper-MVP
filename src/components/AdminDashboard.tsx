@@ -3955,7 +3955,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 {ord.cancellationRequest?.requestedBy || (ord.status === 'CANCELED' ? 'customer' : 'N/A')}
                               </td>
                               <td className="py-3.5 px-5 text-gray-600 italic font-normal max-w-xs truncate">
-                                {ord.cancellationRequest?.reason || 'Direct cancellation / no feedback'}
+                                {ord.cancellationRequest?.reason || ord.cancellationReason || 'Direct cancellation / no feedback'}
                               </td>
                               <td className="py-3.5 px-5 text-right">
                                 <div className="flex justify-end items-center space-x-1.5 flex-wrap gap-1">
