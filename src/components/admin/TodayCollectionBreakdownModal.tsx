@@ -489,8 +489,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
 
     // Finalize helpers remaining payback & paid amounts
     const helpersList = Array.from(helperMap.values()).map((h) => {
-      const currentWallet = fallbackStore.wallets.get(h.helperId);
-      const currentBal = currentWallet?.balance ?? h.walletBalance ?? 0;
+      const currentBal = h.walletBalance ?? 0;
 
       let remaining = h.remainingPaybackAmount;
       let paid = h.paidBackAmount;

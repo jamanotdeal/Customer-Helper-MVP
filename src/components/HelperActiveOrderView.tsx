@@ -2747,20 +2747,23 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
   if (order.status === 'CANCELED' || order.cancellationRequest?.status === 'APPROVED') {
     return (
-      <div className="w-full bg-white min-h-screen pt-16 pb-10">
+      <div
+        className="w-full bg-white min-h-screen pb-10"
+        style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)' }}
+      >
         <div className="fixed top-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-100 pt-safe shadow-xs">
-          <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between">
+          <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between gap-2">
             <button
               onClick={onBack}
-              className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1"
+              className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1 shrink-0"
             >
               <ArrowLeft className="w-5 h-5" />
               <span className="text-xs font-bold">Back</span>
             </button>
-            <span className="text-xs font-black font-mono text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+            <span className="text-xs font-black font-mono text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 truncate">
               Order #{order.id}
             </span>
-            <div className="w-14" />
+            <div className="w-14 shrink-0" />
           </div>
         </div>
 
@@ -2784,29 +2787,32 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   }
 
   return (
-    <div className="w-full bg-white min-h-screen pt-16 pb-10 animate-in fade-in duration-200">
+    <div
+      className="w-full bg-white min-h-screen pb-10 animate-in fade-in duration-200"
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)' }}
+    >
       {/* Fixed Top Bar */}
       <div className="fixed top-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-100 pt-safe shadow-xs">
-        <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between gap-2">
           <button
             onClick={onBack}
-            className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1"
+            className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1 shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-xs font-bold">Back</span>
           </button>
-          <div className="flex items-center gap-1.5">
-            <span className="text-xs font-black font-mono text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-black font-mono text-slate-800 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200 truncate">
               Order #{order.id}
             </span>
             {storeInfo.isFromStore && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-black shadow-2xs">
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-purple-100 text-purple-800 border border-purple-200 text-[10px] font-black shadow-2xs shrink-0">
                 <Store className="w-3 h-3 text-purple-600" />
                 <span>Store</span>
               </span>
             )}
           </div>
-          <div className="w-14" />
+          <div className="w-14 shrink-0" />
         </div>
       </div>
 

@@ -1,4 +1,4 @@
-import { PricingSettings, Shop, Order, ShopOrder, ProductCategoryConfig } from '@/types';
+import { PricingSettings, Shop, Order, ShopOrder, ProductCategoryConfig, StoreApplication } from '@/types';
 
 export const DEFAULT_INPUT_PLACEHOLDERS: string[] = [
   'বাজার-সদাই করে দিতে হবে (গ্যাস, চাল-ডাল, মাছ-মাংস, শাকসবজি)?',
@@ -830,4 +830,153 @@ export function calculateDeliveryFee(estimatedValue: number, settings: PricingSe
 export function calculateHelperCommission(deliveryFee: number, settings: PricingSettings = DEFAULT_PRICING_SETTINGS): number {
   const percent = settings.helperCommissionPercent ?? 80;
   return Math.round((deliveryFee * percent) / 100);
+}
+
+/** Resolves a shop by id, `store-<uid>`, bare `<uid>`, or `ownerUserId`. */
+export function findShopForReference(
+  shopId: string | undefined,
+  shops: Map<string, Shop> | Shop[]
+): Shop | null {
+  if (!shopId || shopId === 'myself') return null;
+  const cleanId = shopId.startsWith('store-') ? shopId.slice('store-'.length) : shopId;
+  const storePrefixed = `store-${cleanId}`;
+
+  if (shops instanceof Map) {
+    const direct = shops.get(shopId) || shops.get(cleanId) || shops.get(storePrefixed);
+    if (direct) return direct;
+    for (const s of shops.values()) {
+      if (s.id === shopId || s.ownerUserId === shopId || s.id === storePrefixed || s.ownerUserId === cleanId) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  return (
+    shops.find(
+      (s) =>
+        s.id === shopId ||
+        s.id === cleanId ||
+        s.id === storePrefixed ||
+        s.ownerUserId === shopId ||
+        s.ownerUserId === cleanId
+    ) || null
+  );
+}
+
+/** Returns the effective store commission percentage from the shop or its approved application. */
+export function resolveShopCommissionPercent(
+  shop: Shop | null | undefined,
+  storeApplications: Map<string, StoreApplication> | StoreApplication[]
+): number {
+  if (!shop) return 0;
+  const direct = Number(shop.commissionPercent);
+  if (!isNaN(direct) && shop.commissionPercent !== undefined && shop.commissionPercent !== null) {
+    return direct;
+  }
+  const apps = storeApplications instanceof Map ? Array.from(storeApplications.values()) : storeApplications;
+  const app = apps.find(
+    (a) => a.id === shop.applicationId || (shop.ownerUserId && a.userId === shop.ownerUserId)
+  );
+  return Number(app?.commissionPercent) || 0;
+}
+
+export interface HelperOrderFinancials {
+  baseFeeForHelper: number;
+  helperShare: number;
+  platformShare: number;
+  orderProductCost: number;
+  returnableStoreAmount: number;
+  nonAcceptableStoreCommission: number;
+  processingFee: number;
+  orderTotalCollected: number;
+  orderPayback: number;
+  isOrderPaid: boolean;
+}
+
+/**
+ * Computes what a helper earned and owes the platform for a single delivered order.
+ * Shared across HelperWallet, getHelperWallets, and markHelperOrdersAsPaid so
+ * displayed dues and settled amounts always match.
+ */
+export function calculateHelperOrderFinancials(
+  order: Order,
+  shopOrders: ShopOrder[] = [],
+  shops: Map<string, Shop> | Shop[] = [],
+  storeApplications: Map<string, StoreApplication> | StoreApplication[] = [],
+  settings: PricingSettings = DEFAULT_PRICING_SETTINGS
+): HelperOrderFinancials {
+  const minFee = settings.feeCalculatorMinFee ?? 20;
+  const baseFeeForHelper = order.isFreeDelivery
+    ? Math.max(order.originalDeliveryFee || 0, minFee)
+    : Math.max(order.deliveryFee || 0, minFee);
+  const helperShare = calculateHelperCommission(baseFeeForHelper, settings);
+  const platformShare = baseFeeForHelper - helperShare;
+
+  let orderProductCost = 0;
+  let returnableStoreAmount = 0;
+  let nonAcceptableStoreCommission = 0;
+
+  const validShopOrders = shopOrders.filter(
+    (so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED'
+  );
+
+  if (validShopOrders.length > 0) {
+    validShopOrders.forEach((so) => {
+      const price = so.price || 0;
+      if (price <= 0) return;
+      orderProductCost += price;
+
+      const isMyself = so.shopId === 'myself';
+      const shop = !isMyself ? findShopForReference(so.shopId, shops) : null;
+      const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
+      if (canReceive) {
+        returnableStoreAmount += price;
+      } else if (!isMyself) {
+        const commPct = resolveShopCommissionPercent(shop, storeApplications);
+        if (commPct > 0) {
+          nonAcceptableStoreCommission += Math.round(price * (commPct / 100));
+        }
+      }
+    });
+  } else if (order.selectedShopIds && order.selectedShopIds.length > 0) {
+    const pCost = order.productCost || 0;
+    if (pCost > 0) {
+      orderProductCost += pCost;
+      const costPerShop = pCost / order.selectedShopIds.length;
+      order.selectedShopIds.forEach((shopId) => {
+        const shop = findShopForReference(shopId, shops);
+        const canReceive = !!shop && shop.canReceiveOrders !== false;
+        if (canReceive) {
+          returnableStoreAmount += costPerShop;
+        } else {
+          const commPct = resolveShopCommissionPercent(shop, storeApplications);
+          if (commPct > 0) {
+            nonAcceptableStoreCommission += Math.round(costPerShop * (commPct / 100));
+          }
+        }
+      });
+    }
+  } else if (order.productCost) {
+    // Non-store / custom purchase: helper paid out of pocket; collected back from customer, not owed to platform.
+    orderProductCost += order.productCost;
+  }
+
+  const processingFee = order.processingFee || 0;
+  const orderTotalCollected = baseFeeForHelper + orderProductCost + processingFee;
+  const orderPayback = platformShare + returnableStoreAmount + nonAcceptableStoreCommission + processingFee;
+  const isOrderPaid = Boolean(order.isHelperPaid || order.isPaid);
+
+  return {
+    baseFeeForHelper,
+    helperShare,
+    platformShare,
+    orderProductCost,
+    returnableStoreAmount,
+    nonAcceptableStoreCommission,
+    processingFee,
+    orderTotalCollected,
+    orderPayback,
+    isOrderPaid,
+  };
 }

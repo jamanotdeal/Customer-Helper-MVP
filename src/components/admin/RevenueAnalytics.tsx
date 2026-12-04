@@ -786,8 +786,9 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
       // Track helper payback for this delivered order
       const helperId = o.helperId;
       if (helperId) {
-        const orderTotalCollected = fee + orderProductCost;
-        const orderPayback = platformShare + orderStoreReturnable + orderStoreCommission;
+        const orderProcessingFee = o.processingFee || 0;
+        const orderTotalCollected = fee + orderProductCost + orderProcessingFee;
+        const orderPayback = platformShare + orderStoreReturnable + orderStoreCommission + orderProcessingFee;
         const isOrderPaid = Boolean(o.isHelperPaid || o.isPaid);
 
         let helperItem = todayHelperBreakdownMap.get(helperId);
@@ -857,9 +858,17 @@ export const RevenueAnalytics: React.FC<RevenueAnalyticsProps> = ({
 
     const todayStoresList = Array.from(todayStoreBreakdownMap.values());
 
-    const todayHelpersList = Array.from(todayHelperBreakdownMap.values()).sort(
-      (a, b) => b.remainingPaybackAmount - a.remainingPaybackAmount
-    );
+    const todayHelpersList = Array.from(todayHelperBreakdownMap.values())
+      .map((h) => {
+        if (h.walletBalance <= 0) {
+          return { ...h, remainingPaybackAmount: 0 };
+        }
+        if (h.remainingPaybackAmount > h.walletBalance) {
+          return { ...h, remainingPaybackAmount: h.walletBalance };
+        }
+        return h;
+      })
+      .sort((a, b) => b.remainingPaybackAmount - a.remainingPaybackAmount);
 
     const todayTotalHelperPayback = todayHelpersList.reduce((sum, h) => sum + h.remainingPaybackAmount, 0);
     const todayTotalHelperEarnings = todayHelpersList.reduce((sum, h) => sum + h.helperEarnings, 0);

@@ -724,29 +724,32 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
   };
 
   return (
-    <div className={`w-full bg-gray-50 min-h-screen pt-16 ${canShowPayNowButton ? 'pb-36' : 'pb-10'} animate-in fade-in duration-200`}>
+    <div
+      className={`w-full bg-gray-50 min-h-screen ${canShowPayNowButton ? 'pb-36' : 'pb-10'} animate-in fade-in duration-200`}
+      style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 4.75rem)' }}
+    >
 
       {/* Fixed Top Bar */}
       <div className="fixed top-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-b border-gray-100 pt-safe shadow-xs">
-        <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="max-w-[480px] mx-auto px-4 py-3 flex items-center justify-between gap-2">
           <button
             onClick={onBack}
-            className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1"
+            className="p-2 rounded-2xl bg-gray-100 text-gray-700 hover:bg-gray-200 transition-colors flex items-center space-x-1 shrink-0"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-xs font-bold">Back</span>
           </button>
-          <span className="font-extrabold text-sm text-gray-800">Order-#{order.id}</span>
+          <span className="font-extrabold text-sm text-gray-800 truncate min-w-0">Order-#{order.id}</span>
           {canEdit ? (
             <button
               onClick={openEditModal}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center space-x-1.5 shadow-sm transition-all active:scale-95"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center space-x-1.5 shadow-sm transition-all active:scale-95 shrink-0 whitespace-nowrap"
             >
               <Edit2 className="w-3.5 h-3.5" />
               <span>Edit Order</span>
             </button>
           ) : (
-            <div className="w-12" />
+            <div className="w-12 shrink-0" />
           )}
         </div>
       </div>
