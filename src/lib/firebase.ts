@@ -70,7 +70,16 @@ import {
   Referral,
 } from '@/types';
 
-import { DEFAULT_PRICING_SETTINGS, calculateHelperCommission, isHelperWithinOrderRadius, getCoinsForService, resolveStoreTypeValue } from './pricing';
+import {
+  DEFAULT_PRICING_SETTINGS,
+  calculateHelperCommission,
+  calculateHelperOrderFinancials,
+  findShopForReference,
+  resolveShopCommissionPercent,
+  isHelperWithinOrderRadius,
+  getCoinsForService,
+  resolveStoreTypeValue,
+} from './pricing';
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
@@ -7319,30 +7328,54 @@ class FallbackStore {
    * app for ten seconds. Anything that needs more than one wallet asks here.
    */
   public getHelperWallets(helperIds: Iterable<string>): Map<string, Wallet> {
-    type Tally = { earned: number; platformShare: number; returnableStoreAmount: number; storeCommission: number; processingFee: number; paid: number };
+    type Tally = {
+      earned: number;
+      platformShare: number;
+      returnableStoreAmount: number;
+      storeCommission: number;
+      processingFee: number;
+      paid: number;
+      unpaidOrdersPayable: number;
+    };
     const tallies = new Map<string, Tally>();
     Array.from(helperIds).forEach((id) => {
       if (id && !tallies.has(id)) {
-        tallies.set(id, { earned: 0, platformShare: 0, returnableStoreAmount: 0, storeCommission: 0, processingFee: 0, paid: 0 });
+        tallies.set(id, {
+          earned: 0,
+          platformShare: 0,
+          returnableStoreAmount: 0,
+          storeCommission: 0,
+          processingFee: 0,
+          paid: 0,
+          unpaidOrdersPayable: 0,
+        });
       }
     });
 
     const isDelivered = (o: Order) => o.status === 'DELIVERED' || (o.status as string) === 'COMPLETED';
+    const isOrderPaid = (o: Order) => Boolean(o.isHelperPaid || o.isPaid);
     const minFee = this.pricingSettings.feeCalculatorMinFee ?? 20;
 
     // Delivered orders: the helper's share is earned, the rest is the company's.
     const deliveredBy = new Map<string, string>(); // order id → the helper who delivered it
+    const deliveredOrdersForTallies: Order[] = [];
     this.orders.forEach((o) => {
       const tally = o.helperId ? tallies.get(o.helperId) : undefined;
       if (!tally || !isDelivered(o)) return;
       deliveredBy.set(o.id, o.helperId!);
+      deliveredOrdersForTallies.push(o);
       const baseFeeForHelper = o.isFreeDelivery
         ? Math.max(o.originalDeliveryFee || 0, minFee)
         : Math.max(o.deliveryFee || 0, minFee);
       const helperShare = calculateHelperCommission(baseFeeForHelper, this.pricingSettings);
+      const platformShare = baseFeeForHelper - helperShare;
+      const processingFee = o.processingFee || 0;
       tally.earned += helperShare;
-      tally.platformShare += baseFeeForHelper - helperShare;
-      tally.processingFee += o.processingFee || 0;
+      tally.platformShare += platformShare;
+      tally.processingFee += processingFee;
+      if (!isOrderPaid(o)) {
+        tally.unpaidOrdersPayable += platformShare + processingFee;
+      }
     });
 
     // All approved withdrawals are the single source of truth for paid commission.
@@ -7354,8 +7387,10 @@ class FallbackStore {
 
     // Store Order amounts and commissions calculation
     const commissionRateByShop = new Map<string, number>();
+    const ordersWithValidShopOrders = new Set<string>();
     this.shopOrders.forEach((so) => {
       if (so.status === 'CANCELED' || (so.status as string) === 'CANCELLED') return;
+      if (so.parentOrderId) ordersWithValidShopOrders.add(so.parentOrderId);
       const price = so.price || 0;
       if (price <= 0) return;
 
@@ -7369,54 +7404,75 @@ class FallbackStore {
       if (owners.length === 0) return;
 
       const parentOrder = this.orders.get(so.parentOrderId);
-      if (parentOrder && !isDelivered(parentOrder)) return;
+      if (!parentOrder || !isDelivered(parentOrder)) return;
+      const parentUnpaid = !isOrderPaid(parentOrder);
 
       const isMyself = so.shopId === 'myself';
-      let shop: Shop | null = null;
-      if (!isMyself && so.shopId) {
-        const cleanId = so.shopId.startsWith('store-') ? so.shopId.replace('store-', '') : so.shopId;
-        shop =
-          this.shops.get(so.shopId) ||
-          this.shops.get(cleanId) ||
-          this.shops.get(`store-${cleanId}`) ||
-          Array.from(this.shops.values()).find(
-            (s) => s.id === so.shopId || s.ownerUserId === so.shopId || s.id === `store-${cleanId}`
-          ) ||
-          null;
-      }
+      const shop = !isMyself ? findShopForReference(so.shopId, this.shops) : null;
       const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
 
       if (canReceive) {
         // Registered order-acceptable store: full store order amount is returnable to company
-        owners.forEach((tally) => { tally.returnableStoreAmount += price; });
+        owners.forEach((tally) => {
+          tally.returnableStoreAmount += price;
+          if (parentUnpaid) tally.unpaidOrdersPayable += price;
+        });
         return;
       }
+
+      if (isMyself) return;
 
       // Non-order-acceptable store: commission on store order is added to amount owed to company
       let commissionRate = commissionRateByShop.get(so.shopId);
       if (commissionRate === undefined) {
-        commissionRate = Number(shop?.commissionPercent);
-        if (isNaN(commissionRate) || shop?.commissionPercent === undefined) {
-          const app = Array.from(this.storeApplications.values()).find(
-            (a) => a.id === shop?.applicationId || (shop?.ownerUserId && a.userId === shop.ownerUserId)
-          );
-          commissionRate = Number(app?.commissionPercent) || 0;
-        }
+        commissionRate = resolveShopCommissionPercent(shop, this.storeApplications);
         commissionRateByShop.set(so.shopId, commissionRate);
       }
       if (commissionRate > 0) {
         const comm = Math.round(price * (commissionRate / 100));
-        owners.forEach((tally) => { tally.storeCommission += comm; });
+        owners.forEach((tally) => {
+          tally.storeCommission += comm;
+          if (parentUnpaid) tally.unpaidOrdersPayable += comm;
+        });
       }
+    });
+
+    // Match HelperWallet's selectedShopIds fallback when an order has no non-canceled shopOrders.
+    deliveredOrdersForTallies.forEach((o) => {
+      if (ordersWithValidShopOrders.has(o.id)) return;
+      if (!o.selectedShopIds || o.selectedShopIds.length === 0) return;
+      const pCost = o.productCost || 0;
+      if (pCost <= 0) return;
+      const tally = o.helperId ? tallies.get(o.helperId) : undefined;
+      if (!tally) return;
+
+      const unpaid = !isOrderPaid(o);
+      const costPerShop = pCost / o.selectedShopIds.length;
+      o.selectedShopIds.forEach((shopId) => {
+        const shop = findShopForReference(shopId, this.shops);
+        const canReceive = !!shop && shop.canReceiveOrders !== false;
+        if (canReceive) {
+          tally.returnableStoreAmount += costPerShop;
+          if (unpaid) tally.unpaidOrdersPayable += costPerShop;
+        } else {
+          const commRate = resolveShopCommissionPercent(shop, this.storeApplications);
+          if (commRate > 0) {
+            const comm = Math.round(costPerShop * (commRate / 100));
+            tally.storeCommission += comm;
+            if (unpaid) tally.unpaidOrdersPayable += comm;
+          }
+        }
+      });
     });
 
     const updatedAt = new Date().toISOString();
     const wallets = new Map<string, Wallet>();
     tallies.forEach((tally, helperId) => {
       const totalPayableToCompany = tally.platformShare + tally.returnableStoreAmount + tally.storeCommission + tally.processingFee;
+      const ledgerBalance = Math.max(0, totalPayableToCompany - tally.paid);
       wallets.set(helperId, {
         userId: helperId,
-        balance: Math.max(0, totalPayableToCompany - tally.paid),
+        balance: Math.min(ledgerBalance, tally.unpaidOrdersPayable),
         totalEarned: tally.earned,
         totalWithdrawn: tally.paid,
         totalPaidCommission: tally.paid,
@@ -8022,66 +8078,50 @@ class FallbackStore {
   ): Promise<string[]> {
     const paidOrderIds: string[] = [];
     const now = new Date().toISOString();
-    const minFee = this.pricingSettings.feeCalculatorMinFee ?? 20;
 
     const allOrders = Array.from(this.orders.values());
     const helperOrders = allOrders.filter((o) => {
       const isDelivered = o.status === 'DELIVERED' || (o.status as string) === 'COMPLETED';
-      return o.helperId === helperId && isDelivered && !o.isHelperPaid;
+      return o.helperId === helperId && isDelivered && !o.isHelperPaid && !o.isPaid;
     });
 
     // Sort oldest first (FIFO)
     helperOrders.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
 
     const orderEntries = helperOrders.map((o) => {
-      const baseFee = o.isFreeDelivery
-        ? Math.max(o.originalDeliveryFee || 0, minFee)
-        : Math.max(o.deliveryFee || 0, minFee);
-      const helperShare = calculateHelperCommission(baseFee, this.pricingSettings);
-      const platformShare = baseFee - helperShare;
-
-      let storeOwed = 0;
-      const shopOrders = this.getShopOrdersForOrder(o.id).filter((so) => so.status !== 'CANCELED');
-      if (shopOrders.length > 0) {
-        shopOrders.forEach((so) => {
-          const price = so.price || 0;
-          if (price <= 0) return;
-          const isMyself = so.shopId === 'myself';
-          const shop = !isMyself ? this.shops.get(so.shopId) : null;
-          const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
-          if (canReceive) {
-            storeOwed += price;
-          } else {
-            let commRate = Number(shop?.commissionPercent);
-            if (isNaN(commRate) || shop?.commissionPercent === undefined) {
-              const app = Array.from(this.storeApplications.values()).find(
-                (a) => a.id === shop?.applicationId || (shop?.ownerUserId && a.userId === shop.ownerUserId)
-              );
-              commRate = Number(app?.commissionPercent) || 0;
-            }
-            if (commRate > 0) {
-              storeOwed += Math.round(price * (commRate / 100));
-            }
-          }
-        });
-      } else if (o.productCost) {
-        storeOwed += o.productCost;
-      }
-
-      const totalOwed = platformShare + storeOwed + (o.processingFee || 0);
+      const fin = calculateHelperOrderFinancials(
+        o,
+        this.getShopOrdersForOrder(o.id),
+        this.shops,
+        this.storeApplications,
+        this.pricingSettings
+      );
       return {
         order: o,
-        totalOwed,
+        totalOwed: fin.orderPayback,
       };
     });
 
     const totalUnpaidOwed = orderEntries.reduce((sum, e) => sum + e.totalOwed, 0);
-    const markAll = amount >= totalUnpaidOwed && totalUnpaidOwed > 0;
+    // Check helper's live balance after the newly approved withdrawal has been recorded:
+    // if remaining balance is cleared (<= 0.5) or this payment covers all unpaid orders,
+    // settle every remaining unpaid order.
+    const remainingWalletBalance = this.getHelperWallet(helperId).balance;
+    const markAll =
+      remainingWalletBalance <= 0.5 ||
+      (amount >= totalUnpaidOwed - 1 && totalUnpaidOwed > 0) ||
+      (orderEntries.length > 0 && Math.abs(amount - totalUnpaidOwed) < 1);
     let remaining = amount;
 
     const writes: Parameters<FallbackStore['commitFieldUpdates']>[0] = [];
     for (const entry of orderEntries) {
-      if (remaining <= 0 && !markAll) break;
+      if (!markAll) {
+        if (entry.totalOwed <= 0) {
+          if (remaining <= 0) break;
+        } else if (remaining + 0.01 < entry.totalOwed) {
+          break;
+        }
+      }
 
       const o = entry.order;
       const hasStore = Boolean(o.shopId || (o.selectedShopIds && o.selectedShopIds.length > 0));
@@ -8098,7 +8138,7 @@ class FallbackStore {
       paidOrderIds.push(o.id);
       writes.push({ collection: 'orders', id: o.id, fields: paid });
 
-      remaining -= (entry.totalOwed > 0 ? entry.totalOwed : 1);
+      remaining -= entry.totalOwed > 0 ? entry.totalOwed : 0;
     }
 
     this.notify();
@@ -8186,6 +8226,8 @@ class FallbackStore {
   }
 
   public async recordHelperPayback(helperId: string, amount: number, note: string, paymentMethod: string = 'Manual Record') {
+    await this.ensureHelperWalletData(helperId, true);
+
     const txs = this.walletTransactions.get(helperId) || [];
     const newTx: WalletTransaction = {
       id: `tx-${Date.now()}`,
@@ -8213,20 +8255,11 @@ class FallbackStore {
     };
     this.withdrawals.set(req.id, req);
 
-    // ── Wallet: purely subtractive decrement ───────────────────────────────
-    const existing = this.wallets.get(helperId);
-    const updatedWallet: Wallet = {
-      userId: helperId,
-      totalEarned: existing?.totalEarned ?? 0,
-      balance: Math.max(0, (existing?.balance ?? 0) - amount),
-      totalPaidCommission: (existing?.totalPaidCommission ?? 0) + amount,
-      totalWithdrawn: (existing?.totalWithdrawn ?? 0) + amount,
-      updatedAt: new Date().toISOString(),
-    };
-    this.wallets.set(helperId, updatedWallet);
-
     // Settle helper orders immediately in local memory & queue remote writes
     await this.markHelperOrdersAsPaid(helperId, amount, req.id);
+
+    const updatedWallet = this.getHelperWallet(helperId);
+    this.wallets.set(helperId, updatedWallet);
     this.notify();
 
     try {
@@ -8352,8 +8385,23 @@ class FallbackStore {
     withdrawalId: string,
     updates: { status?: 'PENDING' | 'APPROVED' | 'REJECTED'; amount?: number }
   ) {
-    const req = this.withdrawals.get(withdrawalId);
-    if (!req) return;
+    const initialReq = this.withdrawals.get(withdrawalId);
+    if (!initialReq) return;
+
+    const isStoreReq =
+      initialReq.userType === 'store' ||
+      Boolean(initialReq.shopId) ||
+      initialReq.helperId.startsWith('store-');
+    const touchesApproval = updates.status === 'APPROVED' || initialReq.status === 'APPROVED';
+
+    if (!isStoreReq && touchesApproval && initialReq.helperId) {
+      // Load every order, shopOrder, withdrawal, shop, storeApplication, and pricing
+      // for this helper before settling so admin approvals don't miss older orders
+      // or store orders that aren't in the admin dashboard's initial 100-order slice.
+      await this.ensureHelperWalletData(initialReq.helperId, true);
+    }
+
+    const req = this.withdrawals.get(withdrawalId) || initialReq;
 
     const oldStatus = req.status;
     const oldAmount = req.amount;
@@ -8401,7 +8449,7 @@ class FallbackStore {
       } catch (e) { }
 
       // Mark the orders from which this payment came as paid
-      if (req.userType === 'store') {
+      if (isStoreReq) {
         await this.markStoreOrdersAsPaid(req.shopId || req.helperId, req.helperId, newAmount, req.id);
       } else {
         await this.markHelperOrdersAsPaid(req.helperId, newAmount, req.id);
@@ -8417,21 +8465,23 @@ class FallbackStore {
       // new amount on top of them covered old + new worth of orders with a
       // payment of just the new amount.
       await this.unmarkOrdersPaidForWithdrawal(req.id);
-      if (req.userType === 'store') {
+      if (isStoreReq) {
         await this.markStoreOrdersAsPaid(req.shopId || req.helperId, req.helperId, newAmount, req.id);
       } else {
         await this.markHelperOrdersAsPaid(req.helperId, newAmount, req.id);
       }
     }
 
-    const updatedWallet: Wallet = {
-      userId: req.helperId,
-      totalEarned: existingWallet?.totalEarned ?? 0,
-      balance: currentBalance,
-      totalPaidCommission: currentTotalPaid,
-      totalWithdrawn: currentTotalWithdrawn,
-      updatedAt: new Date().toISOString(),
-    };
+    const updatedWallet: Wallet = !isStoreReq
+      ? this.getHelperWallet(req.helperId)
+      : {
+          userId: req.helperId,
+          totalEarned: existingWallet?.totalEarned ?? 0,
+          balance: currentBalance,
+          totalPaidCommission: currentTotalPaid,
+          totalWithdrawn: currentTotalWithdrawn,
+          updatedAt: new Date().toISOString(),
+        };
     this.wallets.set(req.helperId, updatedWallet);
     this.notify();
 

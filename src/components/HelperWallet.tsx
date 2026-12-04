@@ -1,11 +1,11 @@
 'use client';
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { Wallet, WalletTransaction, WithdrawalRequest, Order, Shop } from '@/types';
+import { Wallet, WithdrawalRequest, Order } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { useModal } from './CustomModal';
-import { calculateHelperCommission } from '@/lib/pricing';
+import { calculateHelperOrderFinancials } from '@/lib/pricing';
 import {
   Wallet as WalletIcon,
   Calendar,
@@ -35,6 +35,7 @@ export const HelperWallet: React.FC = () => {
   const [loadingWalletData, setLoadingWalletData] = useState<boolean>(() =>
     Boolean(user?.uid && !fallbackStore.isHelperWalletDataReady(user.uid))
   );
+  const lastApprovedWdKeyRef = useRef<string | null>(null);
   
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState('100');
@@ -169,6 +170,20 @@ export const HelperWallet: React.FC = () => {
         setWallet({ ...computedWallet });
         setWithdrawals([...wds]);
         setDeliveredOrders(helperOrders);
+
+        // If a payback was newly approved (e.g. while helper was online with >200 orders),
+        // force-refresh the helper's full order history so older orders' isHelperPaid flags sync.
+        const approvedKey = wds
+          .filter((w) => w.status === 'APPROVED')
+          .map((w) => w.id)
+          .sort()
+          .join(',');
+        if (lastApprovedWdKeyRef.current === null) {
+          lastApprovedWdKeyRef.current = approvedKey;
+        } else if (lastApprovedWdKeyRef.current !== approvedKey) {
+          lastApprovedWdKeyRef.current = approvedKey;
+          fallbackStore.ensureHelperWalletData(user.uid, true).catch(() => { });
+        }
       }
     };
 
@@ -264,108 +279,33 @@ export const HelperWallet: React.FC = () => {
     }
   }, [breakdownCurrentPage, breakdownTotalPages]);
 
-  const findShop = (shopId?: string): Shop | null => {
-    if (!shopId || shopId === 'myself') return null;
-    const direct = fallbackStore.shops.get(shopId);
-    if (direct) return direct;
-    const cleanId = shopId.startsWith('store-') ? shopId.replace('store-', '') : shopId;
-    return (
-      fallbackStore.shops.get(cleanId) ||
-      fallbackStore.shops.get(`store-${cleanId}`) ||
-      Array.from(fallbackStore.shops.values()).find(
-        (s) => s.id === shopId || s.ownerUserId === shopId || s.id === `store-${cleanId}`
-      ) ||
-      null
-    );
-  };
-
   // Compute Financials helper for any order
-  const computeOrderFin = (o: Order) => {
-    const minFee = fallbackStore.pricingSettings.feeCalculatorMinFee ?? 20;
-    const baseFeeForHelper = o.isFreeDelivery
-      ? Math.max(o.originalDeliveryFee || 0, minFee)
-      : Math.max(o.deliveryFee || 0, minFee);
-    const helperShare = calculateHelperCommission(baseFeeForHelper, fallbackStore.pricingSettings);
-    const platformShare = baseFeeForHelper - helperShare;
-
-    let orderProductCost = 0;
-    let returnableStoreAmount = 0;
-    let nonAcceptableStoreCommission = 0;
-
-    const shopOrders = fallbackStore.getShopOrdersForOrder(o.id).filter(
-      (so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED'
+  const computeOrderFin = (o: Order) =>
+    calculateHelperOrderFinancials(
+      o,
+      fallbackStore.getShopOrdersForOrder(o.id),
+      fallbackStore.shops,
+      fallbackStore.storeApplications,
+      fallbackStore.pricingSettings
     );
-
-    if (shopOrders.length > 0) {
-      shopOrders.forEach((so) => {
-        const price = so.price || 0;
-        if (price <= 0) return;
-        orderProductCost += price;
-
-        const isMyself = so.shopId === 'myself';
-        const shop = !isMyself ? findShop(so.shopId) : null;
-        const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
-        let commPct = Number(shop?.commissionPercent);
-        if (isNaN(commPct) || shop?.commissionPercent === undefined || shop?.commissionPercent === null) {
-          const app = Array.from(fallbackStore.storeApplications.values()).find(
-            (a) => a.id === shop?.applicationId || (shop?.ownerUserId && a.userId === shop.ownerUserId)
-          );
-          commPct = Number(app?.commissionPercent) || 0;
-        }
-        const comm = !canReceive && commPct > 0 ? Math.round(price * (commPct / 100)) : 0;
-        if (canReceive) {
-          returnableStoreAmount += price;
-        } else {
-          nonAcceptableStoreCommission += comm;
-        }
-      });
-    } else if (o.selectedShopIds && o.selectedShopIds.length > 0) {
-      const pCost = o.productCost || 0;
-      if (pCost > 0) {
-        orderProductCost += pCost;
-        const costPerShop = pCost / o.selectedShopIds.length;
-        o.selectedShopIds.forEach((shopId) => {
-          const shop = findShop(shopId);
-          const canReceive = !!shop && shop.canReceiveOrders !== false;
-          let commPct = Number(shop?.commissionPercent);
-          if (isNaN(commPct) || shop?.commissionPercent === undefined || shop?.commissionPercent === null) {
-            const app = Array.from(fallbackStore.storeApplications.values()).find(
-              (a) => a.id === shop?.applicationId || (shop?.ownerUserId && a.userId === shop.ownerUserId)
-            );
-            commPct = Number(app?.commissionPercent) || 0;
-          }
-          const comm = !canReceive && commPct > 0 ? Math.round(costPerShop * (commPct / 100)) : 0;
-          if (canReceive) {
-            returnableStoreAmount += costPerShop;
-          } else {
-            nonAcceptableStoreCommission += comm;
-          }
-        });
-      }
-    } else if (o.productCost) {
-      orderProductCost += o.productCost;
-    }
-
-    const processingFee = o.processingFee || 0;
-    const orderTotalCollected = baseFeeForHelper + orderProductCost + processingFee;
-    const orderPayback = platformShare + returnableStoreAmount + nonAcceptableStoreCommission + processingFee;
-    const isOrderPaid = Boolean(o.isHelperPaid || o.isPaid);
-
-    return {
-      baseFeeForHelper,
-      helperShare,
-      platformShare,
-      orderProductCost,
-      returnableStoreAmount,
-      nonAcceptableStoreCommission,
-      processingFee,
-      orderTotalCollected,
-      orderPayback,
-      isOrderPaid,
-    };
-  };
 
   const getOrderFinancials = computeOrderFin;
+
+  // Always-visible total unpaid payback across all delivered orders (even older than 1 week),
+  // reconciled with the helper's approved-payback ledger balance so cleared wallets always show 0.
+  const totalUnpaidDueAllTime = useMemo(() => {
+    let rawDue = 0;
+    deliveredOrders.forEach((o) => {
+      const fin = computeOrderFin(o);
+      if (!fin.isOrderPaid) {
+        rawDue += fin.orderPayback;
+      }
+    });
+    if (wallet !== null) {
+      return Math.min(rawDue, Math.max(0, wallet.balance));
+    }
+    return rawDue;
+  }, [deliveredOrders, wallet]);
 
   // Range Metrics
   const rangeMetrics = useMemo(() => {
@@ -402,7 +342,7 @@ export const HelperWallet: React.FC = () => {
       }
     });
 
-    const finalPayableRange = unpaidPayback;
+    const finalPayableRange = Math.min(unpaidPayback, totalUnpaidDueAllTime);
 
     return {
       earned,
@@ -418,7 +358,7 @@ export const HelperWallet: React.FC = () => {
       grossReceivable,
       totalReceivable: finalPayableRange,
     };
-  }, [filteredOrders, filteredWithdrawals, wallet?.balance]);
+  }, [filteredOrders, filteredWithdrawals, totalUnpaidDueAllTime]);
 
   // Today's Metrics (local timezone date matching)
   const todayMetrics = useMemo(() => {
@@ -430,7 +370,6 @@ export const HelperWallet: React.FC = () => {
     let nonAcceptableStoreCommissionToday = 0;
     let processingFeeToday = 0;
     let grossPaybackToday = 0;
-    let paidPaybackToday = 0;
     let unpaidPaybackToday = 0;
     const todayOrders: Order[] = [];
 
@@ -447,9 +386,7 @@ export const HelperWallet: React.FC = () => {
         processingFeeToday += fin.processingFee;
         grossPaybackToday += fin.orderPayback;
 
-        if (fin.isOrderPaid) {
-          paidPaybackToday += fin.orderPayback;
-        } else {
+        if (!fin.isOrderPaid) {
           unpaidPaybackToday += fin.orderPayback;
         }
         todayOrders.push(o);
@@ -458,7 +395,8 @@ export const HelperWallet: React.FC = () => {
 
     todayOrders.sort((a, b) => getOrderCompletedTime(b) - getOrderCompletedTime(a));
 
-    const finalPayableToday = unpaidPaybackToday;
+    const finalPayableToday = Math.min(unpaidPaybackToday, totalUnpaidDueAllTime);
+    const paidPaybackToday = Math.max(0, grossPaybackToday - finalPayableToday);
 
     return {
       earnedToday,
@@ -469,24 +407,12 @@ export const HelperWallet: React.FC = () => {
       processingFeeToday,
       grossPaybackToday,
       paidPaybackToday,
-      unpaidPaybackToday,
+      unpaidPaybackToday: finalPayableToday,
       totalReceivableToday: finalPayableToday,
       countToday: todayOrders.length,
       todayOrders,
     };
-  }, [deliveredOrders, wallet?.balance]);
-
-  // Always-visible total unpaid payback across all delivered orders (even older than 1 week)
-  const totalUnpaidDueAllTime = useMemo(() => {
-    let totalDue = 0;
-    deliveredOrders.forEach((o) => {
-      const fin = computeOrderFin(o);
-      if (!fin.isOrderPaid) {
-        totalDue += fin.orderPayback;
-      }
-    });
-    return totalDue;
-  }, [deliveredOrders]);
+  }, [deliveredOrders, totalUnpaidDueAllTime]);
 
   // Filtered commission due (for display in filtered views)
   const currentTotalPayable = activePreset === 'TODAY'
@@ -950,7 +876,7 @@ export const HelperWallet: React.FC = () => {
                             <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800">
                               Delivered
                             </span>
-                            {ord.isHelperPaid || ord.isPaid ? (
+                            {ord.isHelperPaid || ord.isPaid || (wallet !== null && wallet.balance <= 0) ? (
                               <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300">
                                 পরিশোধিত (Paid)
                               </span>
