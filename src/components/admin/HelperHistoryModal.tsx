@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
-import { Order, WithdrawalRequest, OrderFeedback } from '@/types';
+import { Order, ShopOrder, WithdrawalRequest, OrderFeedback } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
 import {
@@ -20,6 +20,7 @@ import {
   DollarSign,
   Wallet as WalletIcon,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   FileText,
   Calendar,
@@ -883,6 +884,182 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
   const [earningsSubTab, setEarningsSubTab] = useState<'ORDERS' | 'PER_STORE_CHARGES'>('ORDERS');
   const [showStoreOrdersPanel, setShowStoreOrdersPanel] = useState(false);
   const [storeOrdersFilter, setStoreOrdersFilter] = useState<'ALL' | 'RETURNABLE' | 'NON_STORE'>('ALL');
+  const [storePanelViewMode, setStorePanelViewMode] = useState<'BY_STORE' | 'BY_ORDER'>('BY_STORE');
+  const [storePanelSearch, setStorePanelSearch] = useState('');
+  const [collapsedStoreKeys, setCollapsedStoreKeys] = useState<Set<string>>(() => new Set());
+
+  const toggleStoreCollapsed = useCallback((key: string) => {
+    setCollapsedStoreKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const findShopById = useCallback((id?: string) => {
+    if (!id || id === 'myself') return undefined;
+    const direct = fallbackStore.shops.get(id);
+    if (direct) return direct;
+    for (const s of fallbackStore.shops.values()) {
+      if (s.id === id || s.ownerUserId === id) return s;
+    }
+    return undefined;
+  }, []);
+
+  const resolveShopOrderMeta = useCallback((so: ShopOrder, ord?: Order) => {
+    const cleanName = (s?: string) => {
+      const t = (s || '').trim();
+      return t && t.toLowerCase() !== 'myself' ? t : '';
+    };
+
+    const rawIsMyself = !so.shopId || so.shopId === 'myself';
+    const directShop = !rawIsMyself ? findShopById(so.shopId) : undefined;
+    const matchedShop = so.matchedShopId ? findShopById(so.matchedShopId) : undefined;
+    const canReceive = !rawIsMyself && !!directShop && directShop.canReceiveOrders !== false;
+
+    let storeName =
+      cleanName(directShop?.name) ||
+      cleanName(so.shopName) ||
+      cleanName(so.sellerName) ||
+      cleanName(matchedShop?.name);
+
+    if (!storeName && ord?.items && ord.items.length > 0) {
+      const soItemIds = new Set(
+        (so.itemsWithPrice || [])
+          .flatMap((ip) => [ip.itemId, ip.originalId])
+          .filter((v): v is string => Boolean(v))
+      );
+      const soItemNames = new Set(
+        (so.itemsWithPrice || [])
+          .map((ip) => (ip.name || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      for (const it of ord.items) {
+        const matchesItem =
+          (it.id && soItemIds.has(it.id)) ||
+          (it.name && soItemNames.has(it.name.trim().toLowerCase()));
+        if (!matchesItem) continue;
+        const candidate =
+          cleanName(it.storeName) ||
+          cleanName(it.buyFrom) ||
+          (it.storeId && it.storeId !== 'myself' ? cleanName(findShopById(it.storeId)?.name) : '');
+        if (candidate) {
+          storeName = candidate;
+          break;
+        }
+      }
+
+      if (!storeName) {
+        const itemStoreCandidates = Array.from(
+          new Set(
+            ord.items
+              .map(
+                (it) =>
+                  cleanName(it.storeName) ||
+                  cleanName(it.buyFrom) ||
+                  (it.storeId && it.storeId !== 'myself' ? cleanName(findShopById(it.storeId)?.name) : '')
+              )
+              .filter(Boolean)
+          )
+        );
+        if (itemStoreCandidates.length === 1) {
+          storeName = itemStoreCandidates[0];
+        }
+      }
+    }
+
+    if (!storeName && ord?.selectedShopIds && ord.selectedShopIds.length === 1) {
+      storeName = cleanName(findShopById(ord.selectedShopIds[0])?.name);
+    }
+
+    const isUnresolved = !storeName;
+    if (!storeName) {
+      storeName = 'Unlisted / Direct Store';
+    }
+
+    const phone =
+      (so.sellerPhone || '').trim() ||
+      directShop?.whatsapp ||
+      directShop?.managerWhatsapp ||
+      matchedShop?.whatsapp ||
+      matchedShop?.managerWhatsapp ||
+      '';
+
+    const storeAddress = (
+      directShop?.location?.address ||
+      matchedShop?.location?.address ||
+      ''
+    ).trim();
+
+    const isListed = Boolean(directShop || matchedShop || so.isListedStore);
+    const storeType: 'PARTNER' | 'NON_PARTNER' | 'CUSTOM' = canReceive
+      ? 'PARTNER'
+      : isListed
+      ? 'NON_PARTNER'
+      : 'CUSTOM';
+
+    const storeKey = directShop?.id
+      ? `shop:${directShop.id}`
+      : !rawIsMyself && so.shopId
+      ? `shop:${so.shopId}`
+      : matchedShop?.id
+      ? `shop:${matchedShop.id}`
+      : !isUnresolved
+      ? `custom:${storeName.toLowerCase()}`
+      : 'custom:__unlisted__';
+
+    let displayItems: { name: string; unit?: string; price?: number }[] = [];
+    if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
+      displayItems = so.itemsWithPrice.map((ip) => ({
+        name: ip.name,
+        unit: ip.unit,
+        price: ip.price,
+      }));
+    } else if (ord?.items && ord.items.length > 0) {
+      const activeSOsCount = fallbackStore
+        .getShopOrdersForOrder(ord.id)
+        .filter((s) => s.status !== 'CANCELED' && (s.status as string) !== 'CANCELLED').length;
+      const matchedOrdItems = ord.items.filter((it) => {
+        if (so.shopId && so.shopId !== 'myself' && it.storeId === so.shopId) return true;
+        if (so.matchedShopId && it.storeId === so.matchedShopId) return true;
+        const itStore = (cleanName(it.storeName) || cleanName(it.buyFrom)).toLowerCase();
+        if (itStore && !isUnresolved && itStore === storeName.toLowerCase()) return true;
+        return activeSOsCount <= 1;
+      });
+      if (matchedOrdItems.length > 0) {
+        displayItems = matchedOrdItems.map((it) => ({
+          name: it.name,
+          unit: it.qty || it.unit,
+          price: typeof it.price === 'number' ? it.price : undefined,
+        }));
+      }
+    }
+
+    const itemCount =
+      displayItems.length > 0
+        ? displayItems.length
+        : so.requestText?.trim()
+        ? so.requestText
+            .split(/[,\n]+/)
+            .map((s) => s.trim())
+            .filter(Boolean).length
+        : 0;
+
+    return {
+      storeKey,
+      storeName,
+      isUnresolved,
+      rawIsMyself,
+      canReceive,
+      storeType,
+      phone,
+      storeAddress,
+      displayItems,
+      itemCount,
+    };
+  }, [findShopById]);
 
   const getShopOrderCommissionInfo = useCallback((so: { shopId: string; price?: number }): { amount: number; rate: number } => {
     const price = so.price || 0;
@@ -906,30 +1083,30 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
 
   // Helper to check if an order has returnable store amount (partner / registered store orders)
   const orderHasReturnableStore = useCallback((ord: Order): boolean => {
-    const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
+    const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');
     if (shopOrders.length === 0) return false;
     return shopOrders.some((so) => {
       const price = so.price || 0;
       if (price <= 0) return false;
       const isMyself = so.shopId === 'myself';
-      const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
+      const shop = !isMyself ? findShopById(so.shopId) : null;
       return !isMyself && !!shop && shop.canReceiveOrders !== false;
     });
-  }, []);
+  }, [findShopById]);
 
   // Helper to check if an order has non-store / non-partner store commission (> 0)
   const orderHasNonStoreCommission = useCallback((ord: Order): boolean => {
-    const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
+    const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');
     if (shopOrders.length === 0) return false;
     return shopOrders.some((so) => {
       const price = so.price || 0;
       if (price <= 0) return false;
       const isMyself = so.shopId === 'myself';
-      const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
+      const shop = !isMyself ? findShopById(so.shopId) : null;
       const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
       return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
     });
-  }, [getShopOrderCommissionInfo]);
+  }, [findShopById, getShopOrderCommissionInfo]);
 
   const allStoreOrdersDelivered = useMemo(() => {
     return filteredDeliveredOrders.filter(isOrderPlacedToStore);
@@ -954,15 +1131,26 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
   }, [allStoreOrdersDelivered, storeOrdersFilter, orderHasReturnableStore, orderHasNonStoreCommission]);
 
   const getVisibleShopOrders = useCallback((ordId: string) => {
-    const shopOrders = fallbackStore.getShopOrdersForOrder(ordId).filter((so) => so.status !== 'CANCELED');
-    if (storeOrdersFilter !== 'NON_STORE') return shopOrders;
-    return shopOrders.filter((so) => {
-      const isMyself = so.shopId === 'myself';
-      const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
-      const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
-      return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
-    });
-  }, [storeOrdersFilter, getShopOrderCommissionInfo]);
+    const shopOrders = fallbackStore.getShopOrdersForOrder(ordId).filter((so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');
+    if (storeOrdersFilter === 'RETURNABLE') {
+      return shopOrders.filter((so) => {
+        const price = so.price || 0;
+        if (price <= 0) return false;
+        const isMyself = so.shopId === 'myself';
+        const shop = !isMyself ? findShopById(so.shopId) : null;
+        return !isMyself && !!shop && shop.canReceiveOrders !== false;
+      });
+    }
+    if (storeOrdersFilter === 'NON_STORE') {
+      return shopOrders.filter((so) => {
+        const isMyself = so.shopId === 'myself';
+        const shop = !isMyself ? findShopById(so.shopId) : null;
+        const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
+        return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
+      });
+    }
+    return shopOrders;
+  }, [storeOrdersFilter, findShopById, getShopOrderCommissionInfo]);
 
   const displayedStoreGMV = useMemo(() => {
     return displayedStoreOrders.reduce((sum, ord) => {
@@ -981,6 +1169,189 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       return sum + ordComm;
     }, 0);
   }, [displayedStoreOrders, getVisibleShopOrders, getShopOrderCommission]);
+
+  const storeGroupedData = useMemo(() => {
+    interface StoreOrderEntry {
+      key: string;
+      order: Order;
+      shopOrder?: ShopOrder;
+      amount: number;
+      commission: number;
+      commissionRate: number;
+      itemCount: number;
+      displayItems: { name: string; unit?: string; price?: number }[];
+      requestText?: string;
+      note?: string;
+      pickupAddress?: string;
+      isMyselfEntry: boolean;
+    }
+
+    interface StoreGroup {
+      storeKey: string;
+      storeName: string;
+      storeType: 'PARTNER' | 'NON_PARTNER' | 'CUSTOM';
+      phone: string;
+      totalAmount: number;
+      totalCommission: number;
+      totalItems: number;
+      distinctOrderIds: Set<string>;
+      entries: StoreOrderEntry[];
+    }
+
+    const groupMap = new Map<string, StoreGroup>();
+    const typeRank = { PARTNER: 3, NON_PARTNER: 2, CUSTOM: 1 };
+
+    const addEntry = (
+      storeKey: string,
+      storeName: string,
+      storeType: 'PARTNER' | 'NON_PARTNER' | 'CUSTOM',
+      phone: string,
+      entry: StoreOrderEntry
+    ) => {
+      let group = groupMap.get(storeKey);
+      if (!group) {
+        group = {
+          storeKey,
+          storeName,
+          storeType,
+          phone,
+          totalAmount: 0,
+          totalCommission: 0,
+          totalItems: 0,
+          distinctOrderIds: new Set<string>(),
+          entries: [],
+        };
+        groupMap.set(storeKey, group);
+      } else {
+        if (!group.phone && phone) group.phone = phone;
+        if (typeRank[storeType] > typeRank[group.storeType]) {
+          group.storeType = storeType;
+        }
+      }
+      group.totalAmount += entry.amount;
+      group.totalCommission += entry.commission;
+      group.totalItems += entry.itemCount;
+      group.distinctOrderIds.add(entry.order.id);
+      group.entries.push(entry);
+    };
+
+    displayedStoreOrders.forEach((ord) => {
+      const visibleShopOrders = getVisibleShopOrders(ord.id);
+      if (visibleShopOrders.length > 0) {
+        visibleShopOrders.forEach((so) => {
+          const meta = resolveShopOrderMeta(so, ord);
+          const commInfo = getShopOrderCommissionInfo(so);
+          addEntry(meta.storeKey, meta.storeName, meta.storeType, meta.phone, {
+            key: `${ord.id}::${so.id}`,
+            order: ord,
+            shopOrder: so,
+            amount: so.price || 0,
+            commission: commInfo.amount,
+            commissionRate: commInfo.rate,
+            itemCount: meta.itemCount,
+            displayItems: meta.displayItems,
+            requestText: so.requestText,
+            note: so.note,
+            pickupAddress: ord.pickupLocation?.address?.trim() || meta.storeAddress || undefined,
+            isMyselfEntry: meta.rawIsMyself,
+          });
+        });
+      } else {
+        const selectedShop = ord.selectedShopIds?.length === 1 ? findShopById(ord.selectedShopIds[0]) : undefined;
+        const storeName = selectedShop?.name || 'Other Store Orders';
+        const storeKey = selectedShop?.id ? `shop:${selectedShop.id}` : 'custom:__other__';
+        const storeType: 'PARTNER' | 'NON_PARTNER' | 'CUSTOM' = selectedShop
+          ? selectedShop.canReceiveOrders !== false
+            ? 'PARTNER'
+            : 'NON_PARTNER'
+          : 'CUSTOM';
+        const ordItems = (ord.items || [])
+          .map((it) => ({
+            name: it.name,
+            unit: it.qty || it.unit,
+            price: typeof it.price === 'number' ? it.price : undefined,
+          }));
+
+        addEntry(
+          storeKey,
+          storeName,
+          storeType,
+          selectedShop?.whatsapp || selectedShop?.managerWhatsapp || '',
+          {
+            key: `${ord.id}::direct`,
+            order: ord,
+            amount: ord.productCost || 0,
+            commission: 0,
+            commissionRate: 0,
+            itemCount: ordItems.length,
+            displayItems: ordItems,
+            pickupAddress: ord.pickupLocation?.address?.trim() || selectedShop?.location?.address?.trim() || undefined,
+            isMyselfEntry: false,
+          }
+        );
+      }
+    });
+
+    return Array.from(groupMap.values()).sort(
+      (a, b) => b.totalAmount - a.totalAmount || b.totalItems - a.totalItems || b.distinctOrderIds.size - a.distinctOrderIds.size
+    );
+  }, [displayedStoreOrders, getVisibleShopOrders, resolveShopOrderMeta, getShopOrderCommissionInfo, findShopById]);
+
+  const filteredStoreGroups = useMemo(() => {
+    const q = storePanelSearch.trim().toLowerCase();
+    if (!q) return storeGroupedData;
+
+    return storeGroupedData
+      .map((group) => {
+        const storeMatches =
+          group.storeName.toLowerCase().includes(q) ||
+          group.phone.toLowerCase().includes(q);
+        if (storeMatches) return group;
+
+        const matchingEntries = group.entries.filter((entry) => {
+          if (entry.order.id.toLowerCase().includes(q)) return true;
+          if ((entry.order.customerName || '').toLowerCase().includes(q)) return true;
+          if ((entry.requestText || '').toLowerCase().includes(q)) return true;
+          if ((entry.pickupAddress || '').toLowerCase().includes(q)) return true;
+          return entry.displayItems.some((it) => (it.name || '').toLowerCase().includes(q));
+        });
+
+        if (matchingEntries.length === 0) return null;
+
+        return {
+          ...group,
+          totalAmount: matchingEntries.reduce((s, e) => s + e.amount, 0),
+          totalCommission: matchingEntries.reduce((s, e) => s + e.commission, 0),
+          totalItems: matchingEntries.reduce((s, e) => s + e.itemCount, 0),
+          distinctOrderIds: new Set(matchingEntries.map((e) => e.order.id)),
+          entries: matchingEntries,
+        };
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+  }, [storeGroupedData, storePanelSearch]);
+
+  const filteredByOrderList = useMemo(() => {
+    const q = storePanelSearch.trim().toLowerCase();
+    if (!q) return displayedStoreOrders;
+    return displayedStoreOrders.filter((ord) => {
+      if (ord.id.toLowerCase().includes(q)) return true;
+      if ((ord.customerName || '').toLowerCase().includes(q)) return true;
+      if ((ord.title || '').toLowerCase().includes(q)) return true;
+      if ((ord.items || []).some((it) => (it.name || '').toLowerCase().includes(q))) return true;
+      const visibleSOs = getVisibleShopOrders(ord.id);
+      return visibleSOs.some((so) => {
+        const meta = resolveShopOrderMeta(so, ord);
+        if (meta.storeName.toLowerCase().includes(q)) return true;
+        if (meta.phone.toLowerCase().includes(q)) return true;
+        if ((so.requestText || '').toLowerCase().includes(q)) return true;
+        return meta.displayItems.some((it) => (it.name || '').toLowerCase().includes(q));
+      });
+    });
+  }, [displayedStoreOrders, storePanelSearch, getVisibleShopOrders, resolveShopOrderMeta]);
+
+  const totalDisplayedStoreItems = useMemo(() => {
+    return filteredStoreGroups.reduce((sum, g) => sum + g.totalItems, 0);
+  }, [filteredStoreGroups]);
   const earningsPageSize = 10;
   const totalEarningsPages = Math.ceil(sortedDeliveredOrders.length / earningsPageSize) || 1;
   const paginatedDeliveredOrders = sortedDeliveredOrders.slice(
@@ -1975,6 +2346,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     type="button"
                     onClick={() => {
                       setStoreOrdersFilter('ALL');
+                      setStorePanelSearch('');
                       setShowStoreOrdersPanel(true);
                     }}
                     className="p-2.5 bg-white rounded-2xl border border-amber-200 shadow-xs text-left transition-all cursor-pointer active:scale-95 hover:border-amber-400 hover:bg-amber-50 hover:shadow-md col-span-1"
@@ -1999,6 +2371,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     type="button"
                     onClick={() => {
                       setStoreOrdersFilter('NON_STORE');
+                      setStorePanelSearch('');
                       setShowStoreOrdersPanel(true);
                     }}
                     className="p-2.5 bg-white rounded-2xl border border-orange-200 shadow-xs text-left transition-all cursor-pointer active:scale-95 hover:border-orange-400 hover:bg-orange-50 hover:shadow-md col-span-1"
@@ -2017,6 +2390,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     type="button"
                     onClick={() => {
                       setStoreOrdersFilter('RETURNABLE');
+                      setStorePanelSearch('');
                       setShowStoreOrdersPanel(true);
                     }}
                     className="p-2.5 bg-white rounded-2xl border border-purple-200 shadow-xs text-left transition-all cursor-pointer active:scale-95 hover:border-purple-400 hover:bg-purple-50 hover:shadow-md col-span-1"
@@ -2762,14 +3136,44 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       )}
 
       {/* Store Orders Detail Panel */}
-      {showStoreOrdersPanel && (
+      {showStoreOrdersPanel && (() => {
+        const isSearching = Boolean(storePanelSearch.trim());
+        const summaryOrderCount = isSearching
+          ? (storePanelViewMode === 'BY_STORE'
+              ? new Set(filteredStoreGroups.flatMap((g) => Array.from(g.distinctOrderIds))).size
+              : filteredByOrderList.length)
+          : displayedStoreOrders.length;
+        const summaryGMV = isSearching
+          ? (storePanelViewMode === 'BY_STORE'
+              ? filteredStoreGroups.reduce((s, g) => s + g.totalAmount, 0)
+              : filteredByOrderList.reduce((sum, ord) => {
+                  const shopOrders = getVisibleShopOrders(ord.id);
+                  const orderTotal = shopOrders.length > 0
+                    ? shopOrders.reduce((s, so) => s + (so.price || 0), 0)
+                    : (ord.productCost || 0);
+                  return sum + orderTotal;
+                }, 0))
+          : displayedStoreGMV;
+        const summaryComm = isSearching
+          ? (storePanelViewMode === 'BY_STORE'
+              ? filteredStoreGroups.reduce((s, g) => s + g.totalCommission, 0)
+              : filteredByOrderList.reduce((sum, ord) => {
+                  const shopOrders = getVisibleShopOrders(ord.id);
+                  return sum + shopOrders.reduce((s, so) => s + getShopOrderCommission(so), 0);
+                }, 0))
+          : displayedStoreCommission;
+        const allStoresCollapsed =
+          filteredStoreGroups.length > 0 &&
+          filteredStoreGroups.every((g) => collapsedStoreKeys.has(g.storeKey));
+
+        return (
         <div className="fixed inset-0 z-[9999] flex justify-end" style={{ background: 'rgba(0,0,0,0.45)' }}>
           {/* Backdrop */}
           <div className="absolute inset-0" onClick={() => setShowStoreOrdersPanel(false)} />
           {/* Panel */}
-          <div className="relative w-full max-w-lg h-full bg-white shadow-2xl flex flex-col overflow-hidden animate-[slideInRight_0.25s_ease-out]">
+          <div className="relative w-full max-w-xl h-full bg-white shadow-2xl flex flex-col overflow-hidden animate-[slideInRight_0.25s_ease-out]">
             {/* Header */}
-            <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-orange-50 border-b border-amber-200 shrink-0 space-y-3">
+            <div className="px-5 py-4 bg-gradient-to-r from-amber-50 to-orange-50 border-b border-amber-200 shrink-0 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div>
                   <h2 className="font-black text-amber-900 text-base flex items-center gap-2">
@@ -2778,8 +3182,8 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                     {storeOrdersFilter === 'RETURNABLE' && 'Returnable Amount Orders'}
                     {storeOrdersFilter === 'NON_STORE' && 'Non-Store Commission Orders'}
                   </h2>
-                  <p className="text-[11px] text-amber-700 mt-0.5">
-                    {displayedStoreOrders.length} orders • Total ৳{displayedStoreGMV} • Comm: <strong className="text-orange-800">৳{displayedStoreCommission}</strong>
+                  <p className="text-[11px] text-amber-800 mt-0.5 font-medium">
+                    {filteredStoreGroups.length} {filteredStoreGroups.length === 1 ? 'store' : 'stores'} • {summaryOrderCount} {summaryOrderCount === 1 ? 'order' : 'orders'} • {totalDisplayedStoreItems} {totalDisplayedStoreItems === 1 ? 'item' : 'items'} • Total <strong>৳{summaryGMV}</strong> • Comm: <strong className="text-orange-800">৳{summaryComm}</strong>
                   </p>
                 </div>
                 <button
@@ -2827,26 +3231,240 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                   Non-Store ({nonStoreOrdersCount})
                 </button>
               </div>
+
+              {/* View Mode Switcher + Search + Collapse/Expand */}
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center p-0.5 bg-white border border-amber-200 rounded-xl text-[11px] font-extrabold shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStorePanelViewMode('BY_STORE')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      storePanelViewMode === 'BY_STORE'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'text-amber-900 hover:bg-amber-50'
+                    }`}
+                  >
+                    By Store
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStorePanelViewMode('BY_ORDER')}
+                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                      storePanelViewMode === 'BY_ORDER'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'text-amber-900 hover:bg-amber-50'
+                    }`}
+                  >
+                    By Order
+                  </button>
+                </div>
+
+                <div className="relative flex-1 min-w-[150px]">
+                  <Search className="w-3.5 h-3.5 text-amber-600 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={storePanelSearch}
+                    onChange={(e) => setStorePanelSearch(e.target.value)}
+                    placeholder="Search store, item, #order..."
+                    className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-white border border-amber-200 text-xs font-medium text-gray-800 placeholder:text-gray-400 outline-none focus:border-amber-400"
+                  />
+                  {storePanelSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setStorePanelSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {storePanelViewMode === 'BY_STORE' && filteredStoreGroups.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (allStoresCollapsed) {
+                        setCollapsedStoreKeys(new Set());
+                      } else {
+                        setCollapsedStoreKeys(new Set(filteredStoreGroups.map((g) => g.storeKey)));
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-amber-200 hover:bg-amber-50 text-[10px] font-extrabold text-amber-900 transition-colors cursor-pointer shrink-0"
+                  >
+                    {allStoresCollapsed ? 'Expand All' : 'Collapse All'}
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Orders list */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3">
-              {displayedStoreOrders.length === 0 ? (
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50/40">
+              {storePanelViewMode === 'BY_STORE' ? (
+                filteredStoreGroups.length === 0 ? (
+                  <div className="py-16 text-center text-gray-400 space-y-2">
+                    <Store className="w-10 h-10 mx-auto text-gray-300" />
+                    <p className="font-bold text-gray-500">No store orders found matching this filter.</p>
+                  </div>
+                ) : (
+                  filteredStoreGroups.map((group) => {
+                    const isExpanded = !collapsedStoreKeys.has(group.storeKey);
+
+                    return (
+                      <div key={group.storeKey} className="bg-white border border-amber-200 rounded-2xl overflow-hidden shadow-xs">
+                        {/* Store Header */}
+                        <button
+                          type="button"
+                          onClick={() => toggleStoreCollapsed(group.storeKey)}
+                          className="w-full text-left px-3.5 py-2.5 bg-gradient-to-r from-amber-50 to-orange-50/70 hover:from-amber-100/70 hover:to-orange-100/60 border-b border-amber-100 transition-colors cursor-pointer"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <Store className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span className="font-black text-gray-900 text-xs">
+                                  {group.storeName}
+                                </span>
+                                {group.storeType === 'PARTNER' ? (
+                                  <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200">
+                                    Partner Store (Returnable)
+                                  </span>
+                                ) : group.storeType === 'NON_PARTNER' ? (
+                                  <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200">
+                                    Non-Partner Store
+                                  </span>
+                                ) : (
+                                  <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                    Custom / Unlisted
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+                                <span className="px-1.5 py-0.5 rounded-md bg-white border border-amber-200 font-bold text-amber-900">
+                                  {group.distinctOrderIds.size} {group.distinctOrderIds.size === 1 ? 'order' : 'orders'}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 font-bold text-indigo-800">
+                                  {group.totalItems} {group.totalItems === 1 ? 'item' : 'items'}
+                                </span>
+                                {group.phone && (
+                                  <span className="text-[9px] text-gray-500 font-semibold flex items-center gap-0.5">
+                                    <Phone className="w-2.5 h-2.5" />
+                                    {group.phone}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              <div className="text-right">
+                                <span className="block text-xs font-black text-amber-900">৳{group.totalAmount}</span>
+                                {group.totalCommission > 0 && (
+                                  <span className="block text-[9px] font-black text-emerald-700">
+                                    Comm: ৳{group.totalCommission}
+                                  </span>
+                                )}
+                              </div>
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4 text-amber-700" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-amber-700" />
+                              )}
+                            </div>
+                          </div>
+                        </button>
+
+                        {/* Orders under this store */}
+                        {isExpanded && (
+                          <div className="divide-y divide-gray-100">
+                            {group.entries.map((entry) => (
+                              <div key={entry.key} className="p-3 bg-white space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                    <span className="font-black text-indigo-900 text-[11px]">#{entry.order.id}</span>
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">
+                                      {entry.itemCount} {entry.itemCount === 1 ? 'item' : 'items'}
+                                    </span>
+                                    {entry.isMyselfEntry && (
+                                      <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">
+                                        Direct Purchase
+                                      </span>
+                                    )}
+                                    <span className="text-[9px] text-gray-400 font-medium">
+                                      {formatExactDateTime(entry.order.deliveredAt || entry.order.updatedAt || entry.order.createdAt)}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {entry.commission > 0 && (
+                                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                        Comm: ৳{entry.commission}{entry.commissionRate > 0 ? ` (${entry.commissionRate}%)` : ''}
+                                      </span>
+                                    )}
+                                    <span className="text-[11px] font-black text-amber-900">৳{entry.amount}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => { setShowStoreOrdersPanel(false); setSelectedOrderId(entry.order.id); }}
+                                      className="flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 font-extrabold text-[9px] transition-colors cursor-pointer"
+                                    >
+                                      Details <ChevronRight className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <p className="text-[10px] text-gray-500">
+                                  Customer: <strong className="text-gray-700">{entry.order.customerName}</strong>
+                                  {entry.order.customerPhone ? ` · ${entry.order.customerPhone}` : ''}
+                                </p>
+
+                                {entry.pickupAddress && (
+                                  <div className="flex items-start gap-1 text-[10px] text-amber-900 bg-amber-50/70 border border-amber-200/70 rounded-lg px-2 py-1">
+                                    <MapPin className="w-3 h-3 text-amber-600 shrink-0 mt-0.5" />
+                                    <span className="leading-snug">
+                                      <strong className="font-bold">Pickup:</strong> {entry.pickupAddress}
+                                    </span>
+                                  </div>
+                                )}
+
+                                {entry.displayItems.length > 0 ? (
+                                  <div className="bg-gray-50 border border-gray-200/80 rounded-xl divide-y divide-gray-100 overflow-hidden">
+                                    {entry.displayItems.map((item, idx) => (
+                                      <div key={idx} className="flex items-center justify-between px-2.5 py-1 text-[10px]">
+                                        <span className="font-semibold text-gray-700">
+                                          {item.name}
+                                          {item.unit ? <span className="text-gray-400 font-normal ml-1">({item.unit})</span> : null}
+                                        </span>
+                                        <span className="font-black text-gray-900 shrink-0 ml-2">
+                                          {item.price != null ? `৳${item.price}` : <span className="text-gray-400">—</span>}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : entry.requestText ? (
+                                  <div className="px-2.5 py-1.5 bg-gray-50 border border-gray-200/80 rounded-xl">
+                                    <p className="text-[10px] text-gray-600">{entry.requestText}</p>
+                                  </div>
+                                ) : null}
+
+                                {entry.note && (
+                                  <div className="px-2.5 py-1 bg-blue-50 border border-blue-100 rounded-lg">
+                                    <p className="text-[9px] text-blue-700"><span className="font-bold">Note:</span> {entry.note}</p>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )
+              ) : filteredByOrderList.length === 0 ? (
                 <div className="py-16 text-center text-gray-400 space-y-2">
                   <Store className="w-10 h-10 mx-auto text-gray-300" />
                   <p className="font-bold text-gray-500">No store orders found matching this filter.</p>
                 </div>
               ) : (
-                displayedStoreOrders.map((ord) => {
-                  const shopOrders = fallbackStore.getShopOrdersForOrder(ord.id).filter((so) => so.status !== 'CANCELED');
-                  const visibleShopOrders = storeOrdersFilter === 'NON_STORE'
-                    ? shopOrders.filter((so) => {
-                        const isMyself = so.shopId === 'myself';
-                        const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
-                        const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
-                        return !canReceive && getShopOrderCommissionInfo(so).amount > 0;
-                      })
-                    : shopOrders;
+                filteredByOrderList.map((ord) => {
+                  const visibleShopOrders = getVisibleShopOrders(ord.id);
                   const orderTotal = visibleShopOrders.length > 0
                     ? visibleShopOrders.reduce((s, so) => s + (so.price || 0), 0)
                     : (ord.productCost || 0);
@@ -2906,29 +3524,40 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                       {visibleShopOrders.length > 0 ? (
                         <div className="px-3.5 pb-3 space-y-2 pt-1">
                           {visibleShopOrders.map((so) => {
-                            const items = so.itemsWithPrice || [];
+                            const meta = resolveShopOrderMeta(so, ord);
                             const soTotal = so.price || 0;
                             const soCommInfo = getShopOrderCommissionInfo(so);
-                            const isMyself = so.shopId === 'myself';
-                            const shop = !isMyself ? fallbackStore.shops.get(so.shopId) : null;
-                            const canReceive = !isMyself && !!shop && shop.canReceiveOrders !== false;
 
                             return (
                               <div key={so.id} className="bg-gray-50 border border-gray-200 rounded-xl overflow-hidden">
                                 {/* Shop name row */}
-                                <div className="flex items-center justify-between px-3 py-1.5 bg-gray-100 border-b border-gray-200">
-                                  <span className="text-[10px] font-black text-gray-700 flex items-center gap-1">
-                                    <Store className="w-2.5 h-2.5 text-amber-600" />
-                                    {so.shopName}
-                                  </span>
-                                  <div className="flex items-center gap-1.5">
-                                    {canReceive ? (
+                                <div className="flex items-center justify-between px-3 py-1.5 bg-gray-100 border-b border-gray-200 gap-2 flex-wrap">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <Store className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                    <span className="text-[10px] font-black text-gray-800 truncate">
+                                      {meta.storeName}
+                                    </span>
+                                    <span className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-white border border-gray-200 text-gray-600 shrink-0">
+                                      {meta.itemCount} {meta.itemCount === 1 ? 'item' : 'items'}
+                                    </span>
+                                    {meta.phone && (
+                                      <span className="text-[9px] text-gray-500 font-medium hidden sm:inline">
+                                        · {meta.phone}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    {meta.storeType === 'PARTNER' ? (
                                       <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 border border-purple-200">
                                         Partner Store (Returnable)
                                       </span>
-                                    ) : (
+                                    ) : meta.storeType === 'NON_PARTNER' ? (
                                       <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-orange-100 text-orange-700 border border-orange-200">
                                         Non-Partner Store
+                                      </span>
+                                    ) : (
+                                      <span className="text-[8px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                                        Custom / Unlisted
                                       </span>
                                     )}
                                     {soCommInfo.amount > 0 && (
@@ -2940,9 +3569,9 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
                                   </div>
                                 </div>
                                 {/* Items */}
-                                {items.length > 0 ? (
+                                {meta.displayItems.length > 0 ? (
                                   <div className="divide-y divide-gray-100">
-                                    {items.map((item, idx) => (
+                                    {meta.displayItems.map((item, idx) => (
                                       <div key={idx} className="flex items-center justify-between px-3 py-1.5">
                                         <span className="text-[10px] font-semibold text-gray-700">
                                           {item.name}{item.unit ? <span className="text-gray-400 font-normal ml-1">({item.unit})</span> : null}
@@ -2980,7 +3609,8 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Admin Order Details Modal */}
       {selectedOrderId && (
