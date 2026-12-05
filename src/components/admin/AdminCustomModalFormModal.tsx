@@ -76,7 +76,7 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
     if (rawAudienceUpper === 'WEBSITE_USERS' || rawAudienceUpper === 'MOBILE_APP_USERS' || rawAudienceUpper === 'WEBSITE' || rawAudienceUpper === 'MOBILE_APP') {
       return 'ALL';
     }
-    return (modalToEdit?.targetAudience || 'ALL') as ModalTargetAudience;
+    return rawAudienceUpper as ModalTargetAudience;
   })();
 
   const [targetPlatform, setTargetPlatform] = useState<ModalTargetPlatform>(initialPlatform);
@@ -195,6 +195,7 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
         triggerEvent,
         displayFrequency: repeatedDaily ? 'DAILY' : displayFrequency,
         isEnabled,
+        enabled: isEnabled,
         startTime: startTime || undefined,
         scheduledTime: startTime || undefined,
         endTime: endTime || undefined,

@@ -241,6 +241,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [showCustomModalForm, setShowCustomModalForm] = useState<boolean>(false);
   const [editingCustomModal, setEditingCustomModal] = useState<AdminCustomModalConfig | null>(null);
+  const [togglingCustomModalId, setTogglingCustomModalId] = useState<string | null>(null);
+  const [deletingCustomModalId, setDeletingCustomModalId] = useState<string | null>(null);
+
+  const getSortedCustomModalsFromStore = () =>
+    Array.from(fallbackStore.customModals.values()).sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+
+  const syncCustomModalsFromStore = (updateExactCount = false) => {
+    const freshModals = getSortedCustomModalsFromStore();
+    setCustomModals(freshModals);
+    setServerCustomModals((prev) => (prev !== null ? freshModals : null));
+    if (updateExactCount) {
+      setExactCustomModalsCount(freshModals.length);
+    }
+  };
 
   const [placeholdersText, setPlaceholdersText] = useState<string>('');
   const [confirmationMsg, setConfirmationMsg] = useState<string>('');
@@ -1116,7 +1132,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
 
       if (changed('customModals', versionOf(fallbackStore.customModals))) {
-        setCustomModals(Array.from(fallbackStore.customModals.values()));
+        const freshModals = getSortedCustomModalsFromStore();
+        setCustomModals(freshModals);
+        setServerCustomModals((prev) => {
+          if (prev !== null) {
+            setExactCustomModalsCount(freshModals.length);
+            return freshModals;
+          }
+          return null;
+        });
       }
 
       if (changed('storeProducts', versionOf(fallbackStore.storeProducts))) {
@@ -1445,7 +1469,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setIsFetchingServer(true);
       try {
         const fetched = await fallbackStore.getAllCustomModals();
-        setServerCustomModals(fetched);
+        const sorted = [...fetched].sort(
+          (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        );
+        setCustomModals(sorted);
+        setServerCustomModals(sorted);
+        setExactCustomModalsCount(sorted.length);
       } catch (err) {
         console.error('Error fetching server custom modals:', err);
       } finally {
@@ -1478,7 +1507,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setStoreApplications(Array.from(fallbackStore.storeApplications.values()));
       setShops(Array.from(fallbackStore.shops.values()));
       setFeedbacks(Array.from(fallbackStore.orderFeedbacks.values()));
-      setCustomModals(Array.from(fallbackStore.customModals.values()));
+      syncCustomModalsFromStore(subset === 'customModals' || !subset || subset === 'all');
       setFeeSuggestions(Array.from(fallbackStore.feeSuggestions.values()));
       setLastRefreshedAt(new Date());
     } catch (err) {
@@ -12331,10 +12360,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               return (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {filteredModals.map((modal) => (
+                  {filteredModals.map((modal) => {
+                    const modalActive =
+                      modal.isEnabled !== undefined ? modal.isEnabled : modal.enabled !== false;
+                    return (
                     <div
                       key={modal.id}
-                      className={`p-5 rounded-3xl bg-white border transition-all shadow-soft flex flex-col justify-between ${modal.isEnabled ? 'border-purple-200' : 'border-gray-200 opacity-75'
+                      className={`p-5 rounded-3xl bg-white border transition-all shadow-soft flex flex-col justify-between ${modalActive ? 'border-purple-200' : 'border-gray-200 opacity-75'
                         }`}
                     >
                       <div className="space-y-3">
@@ -12348,7 +12380,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <div>
                             <h4 className="font-extrabold text-base text-gray-900 flex items-center gap-2">
                               <span>{modal.title}</span>
-                              {modal.isEnabled ? (
+                              {modalActive ? (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">
                                   Active
                                 </span>
@@ -12411,32 +12443,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       <div className="flex items-center justify-between gap-2 pt-4 mt-4 border-t border-gray-100">
                         <button
                           type="button"
+                          disabled={togglingCustomModalId === modal.id || deletingCustomModalId === modal.id}
                           onClick={async () => {
-                            const updated = { ...modal, isEnabled: !modal.isEnabled };
-                            await fallbackStore.saveCustomModal(updated);
-                            setCustomModals(Array.from(fallbackStore.customModals.values()));
+                            try {
+                              setTogglingCustomModalId(modal.id);
+                              const nextEnabled = !modalActive;
+                              const updated: AdminCustomModalConfig = {
+                                ...modal,
+                                isEnabled: nextEnabled,
+                                enabled: nextEnabled,
+                                updatedAt: new Date().toISOString(),
+                              };
+                              await fallbackStore.saveCustomModal(updated);
+                              syncCustomModalsFromStore(true);
+                            } catch (err) {
+                              console.error('Failed to toggle custom modal:', err);
+                              showAlert('ত্রুটি', 'মোডাল স্ট্যাটাস আপডেট করা যায়নি।', 'error');
+                            } finally {
+                              setTogglingCustomModalId(null);
+                            }
                           }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all ${modal.isEnabled
+                          className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer disabled:opacity-50 ${modalActive
                             ? 'bg-amber-100 hover:bg-amber-200 text-amber-900'
                             : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-900'
                             }`}
                         >
-                          {modal.isEnabled ? 'Deactivate' : 'Activate'}
+                          {togglingCustomModalId === modal.id
+                            ? 'Updating...'
+                            : modalActive
+                              ? 'Deactivate'
+                              : 'Activate'}
                         </button>
 
                         <div className="flex items-center space-x-1.5">
                           <button
                             type="button"
+                            title="Edit Modal"
+                            aria-label="Edit Modal"
+                            disabled={deletingCustomModalId === modal.id}
                             onClick={() => {
                               setEditingCustomModal(modal);
                               setShowCustomModalForm(true);
                             }}
-                            className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold"
+                            className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold cursor-pointer disabled:opacity-50"
                           >
                             <Edit className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
+                            title="Delete Modal"
+                            aria-label="Delete Modal"
+                            disabled={deletingCustomModalId === modal.id}
                             onClick={async () => {
                               const confirmed = await showConfirm(
                                 'পপআপ মোডাল ডিলিট নিশ্চিতকরণ',
@@ -12445,18 +12502,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 'বাতিল'
                               );
                               if (!confirmed) return;
-                              await fallbackStore.deleteCustomModal(modal.id);
-                              setCustomModals(Array.from(fallbackStore.customModals.values()));
-                              showAlert('সফল', 'পপআপ মোডাল ডিলিট করা হয়েছে।', 'success');
+                              try {
+                                setDeletingCustomModalId(modal.id);
+                                await fallbackStore.deleteCustomModal(modal.id);
+                                syncCustomModalsFromStore(true);
+                                showAlert('সফল', 'পপআপ মোডাল ডিলিট করা হয়েছে।', 'success');
+                              } catch (err) {
+                                console.error('Failed to delete custom modal:', err);
+                                showAlert('ত্রুটি', 'পপআপ মোডাল ডিলিট করা যায়নি।', 'error');
+                              } finally {
+                                setDeletingCustomModalId(null);
+                              }
                             }}
-                            className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 font-bold"
+                            className="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 font-bold cursor-pointer disabled:opacity-50"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
                     </div>
-                  ))}
+                  );})}
                 </div>
               );
             })()}
@@ -12909,7 +12974,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             setEditingCustomModal(null);
           }}
           onSaved={() => {
-            setCustomModals(Array.from(fallbackStore.customModals.values()));
+            syncCustomModalsFromStore(true);
           }}
         />
       )}

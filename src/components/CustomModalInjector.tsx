@@ -62,6 +62,32 @@ function preloadImage(url: string): Promise<boolean> {
   });
 }
 
+function getModalVersionKey(modal: AdminCustomModalConfig): string {
+  const link =
+    modal.linkUrl ||
+    modal.actionUrl ||
+    (modal.buttons && modal.buttons[0]?.actionUrl) ||
+    '';
+  return [
+    modal.updatedAt || '',
+    modal.imageUrl || '',
+    link,
+    normalizeModalTrigger(modal.triggerEvent),
+    normalizeModalFrequency(modal),
+    modal.startDate || '',
+    modal.endDate || '',
+    modal.startTime || modal.scheduledTime || '',
+    modal.endTime || modal.expiryTime || '',
+    modal.expiresAt || '',
+  ].join('|');
+}
+
+function getModalListRenderSignature(modals: AdminCustomModalConfig[]): string {
+  return modals
+    .map((m) => `${m.id}:${isModalEnabled(m) ? '1' : '0'}:${getModalVersionKey(m)}`)
+    .join('||');
+}
+
 export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
   currentEvent = 'FIRST_VISIT',
 }) => {
@@ -87,6 +113,7 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
   });
   const dismissedTokenByModalRef = useRef<Record<string, number>>({});
   const displayedTokenByModalRef = useRef<Record<string, number>>({});
+  const prevModalMetaRef = useRef<Record<string, { enabled: boolean; versionKey: string }>>({});
   const activeModalsRef = useRef<AdminCustomModalConfig[]>([]);
   activeModalsRef.current = activeModals;
   const currentIndexRef = useRef(0);
@@ -119,12 +146,38 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
     }
 
     if (allModals.length === 0) {
+      dismissedTokenByModalRef.current = {};
+      displayedTokenByModalRef.current = {};
+      prevModalMetaRef.current = {};
       if (activeModalsRef.current.length > 0) {
         setActiveModals([]);
         setIsImageReady(false);
       }
       return;
     }
+
+    // Reconcile modal lifecycle transitions (delete, re-enable, or edit/update)
+    const currentModalIds = new Set(allModals.map((m) => m.id));
+    Object.keys(prevModalMetaRef.current).forEach((id) => {
+      if (!currentModalIds.has(id)) {
+        delete prevModalMetaRef.current[id];
+        delete dismissedTokenByModalRef.current[id];
+        delete displayedTokenByModalRef.current[id];
+      }
+    });
+    allModals.forEach((modal) => {
+      const enabledNow = isModalEnabled(modal);
+      const versionKey = getModalVersionKey(modal);
+      const prevMeta = prevModalMetaRef.current[modal.id];
+      if (prevMeta) {
+        const wasReEnabled = !prevMeta.enabled && enabledNow;
+        const wasUpdated = prevMeta.versionKey !== versionKey;
+        if (wasReEnabled || wasUpdated) {
+          delete dismissedTokenByModalRef.current[modal.id];
+        }
+      }
+      prevModalMetaRef.current[modal.id] = { enabled: enabledNow, versionKey };
+    });
 
     const isMobileAppUser = isCurrentClientMobileApp();
     const now = new Date();
@@ -199,10 +252,10 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
       return;
     }
 
-    // Check if matching set is identical to currently displayed modals (preserve slide index)
-    const prevIds = activeModalsRef.current.map((m) => m.id).join('|');
-    const nextIds = matching.map((m) => m.id).join('|');
-    if (prevIds === nextIds && activeModalsRef.current.length > 0) {
+    // Check if matching set & content are identical to currently displayed modals (preserve slide index)
+    const prevSignature = getModalListRenderSignature(activeModalsRef.current);
+    const nextSignature = getModalListRenderSignature(matching);
+    if (prevSignature === nextSignature && activeModalsRef.current.length > 0) {
       return;
     }
 

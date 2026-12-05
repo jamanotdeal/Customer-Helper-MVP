@@ -1115,6 +1115,9 @@ class FallbackStore {
   // Always-on pricing listener — started immediately so unauthenticated users
   // (e.g. in-app browser visitors) always see the latest admin settings.
   private _unsubPricingListener: (() => void) | null = null;
+  // Always-on customModals listener — ensures create/update/enable/disable/delete
+  // reflects in real time for both admins and all users (including guests).
+  private _unsubModalsListener: (() => void) | null = null;
 
   // Always-on store_products listener for unauthenticated/guest visitors.
   // Torn down once initListenersForRole() starts (which attaches its own
@@ -1143,7 +1146,7 @@ class FallbackStore {
       this._startGuestProductsListener();
     }
     if (typeof window !== 'undefined') {
-      this.loadModalsCached();
+      this._startModalsListener();
     }
     this.startRoutingTimer();
     this.startScheduledNotificationTimer();
@@ -2551,23 +2554,74 @@ class FallbackStore {
   }
 
 
-  // ─── Custom modals: read with 10-minute cache (public for all visitors) ────────
-  public loadModalsCached() {
+  // ─── Custom modals: real-time listener + fallback one-time refresh ─────────
+  private _startModalsListener() {
+    if (typeof window === 'undefined' || this._unsubModalsListener) return;
+    try {
+      this._unsubModalsListener = onSnapshot(
+        collection(db, 'customModals'),
+        (snapshot) => {
+          // If Firestore persistence is empty while offline/loading from cache,
+          // don't wipe localStorage-hydrated modals until server confirms.
+          if (snapshot.metadata?.fromCache && snapshot.empty && this.customModals.size > 0) {
+            return;
+          }
+          const nextMap = new Map<string, AdminCustomModalConfig>();
+          snapshot.forEach((docSnap) => {
+            const c = docSnap.data() as AdminCustomModalConfig;
+            const id = docSnap.id;
+            if (id) {
+              nextMap.set(id, { ...c, id });
+            }
+          });
+          let changed = nextMap.size !== this.customModals.size;
+          if (!changed) {
+            nextMap.forEach((val, key) => {
+              const cur = this.customModals.get(key);
+              if (!cur || JSON.stringify(cur) !== JSON.stringify(val)) {
+                changed = true;
+              }
+            });
+          }
+          this._modalsCachedAt = Date.now();
+          if (!snapshot.metadata?.fromCache) {
+            this._fullReadAt.set('customModals', Date.now());
+          }
+          if (!changed) return;
+          this.customModals = nextMap;
+          this.scheduleLocalStoreSave();
+          this.notify();
+        },
+        (err) => {
+          console.warn('[Firestore] CustomModals realtime sync note:', err);
+          this._unsubModalsListener = null;
+        }
+      );
+    } catch (err) {
+      console.warn('[Firestore] Could not start customModals listener:', err);
+    }
+  }
+
+  public loadModalsCached(force = false) {
+    if (!this._unsubModalsListener) {
+      this._startModalsListener();
+    }
+    if (!force && this._unsubModalsListener) return;
     const CACHE_TTL = 10 * 60 * 1000;
-    // No size check: the collection is often empty, and an empty answer is
-    // as current as any. With one, every listener start read it again.
-    if (Date.now() - this._modalsCachedAt < CACHE_TTL) return;
+    if (!force && Date.now() - this._modalsCachedAt < CACHE_TTL) return;
     getDocs(collection(db, 'customModals'))
       .then((snapshot) => {
-        this.customModals.clear();
+        const nextMap = new Map<string, AdminCustomModalConfig>();
         snapshot.forEach((docSnap) => {
           const c = docSnap.data() as AdminCustomModalConfig;
-          const id = c.id || docSnap.id;
+          const id = docSnap.id;
           if (id) {
-            this.customModals.set(id, { ...c, id });
+            nextMap.set(id, { ...c, id });
           }
         });
+        this.customModals = nextMap;
         this._modalsCachedAt = Date.now();
+        this._fullReadAt.set('customModals', Date.now());
         this.scheduleLocalStoreSave();
         this.notify();
       })
@@ -4327,10 +4381,12 @@ class FallbackStore {
     const map = new Map<string, AdminCustomModalConfig>();
     snap.docs.forEach((d) => {
       const c = d.data() as AdminCustomModalConfig;
-      const id = c.id || d.id;
+      const id = d.id;
       map.set(id, { ...c, id });
     });
     this.customModals = map;
+    this._modalsCachedAt = Date.now();
+    this._fullReadAt.set('customModals', Date.now());
     this.scheduleLocalStoreSave();
   }
 
@@ -9905,27 +9961,45 @@ class FallbackStore {
   }
 
   public async saveCustomModal(config: AdminCustomModalConfig) {
+    const previous = this.customModals.get(config.id);
     this.customModals.set(config.id, config);
     this._modalsCachedAt = Date.now();
+    this._fullReadAt.set('customModals', Date.now());
     this.scheduleLocalStoreSave();
     this.notify();
     try {
       // Replace full document so cleared optional fields (startDate/endDate/startTime/endTime/linkUrl) are removed in Firestore
       await setDoc(doc(db, 'customModals', config.id), cleanForFirestore(config));
     } catch (e: any) {
-      console.warn('[Firestore] saveCustomModal note (saved locally):', e?.message || e);
+      console.error('[Firestore] saveCustomModal failed:', e?.message || e);
+      if (previous) {
+        this.customModals.set(config.id, previous);
+      } else {
+        this.customModals.delete(config.id);
+      }
+      this.scheduleLocalStoreSave();
+      this.notify();
+      throw e;
     }
   }
 
   public async deleteCustomModal(modalId: string) {
+    const previous = this.customModals.get(modalId);
     this.customModals.delete(modalId);
     this._modalsCachedAt = Date.now();
+    this._fullReadAt.set('customModals', Date.now());
     this.scheduleLocalStoreSave();
     this.notify();
     try {
       await deleteDoc(doc(db, 'customModals', modalId));
     } catch (e: any) {
-      console.warn('[Firestore] deleteCustomModal note (saved locally):', e?.message || e);
+      console.error('[Firestore] deleteCustomModal failed:', e?.message || e);
+      if (previous) {
+        this.customModals.set(modalId, previous);
+      }
+      this.scheduleLocalStoreSave();
+      this.notify();
+      throw e;
     }
   }
 
@@ -11018,7 +11092,7 @@ class FallbackStore {
       const map = new Map<string, AdminCustomModalConfig>();
       snap.forEach((docSnap) => {
         const c = docSnap.data() as AdminCustomModalConfig;
-        const id = c.id || docSnap.id;
+        const id = docSnap.id;
         if (id) {
           const modalObj = { ...c, id };
           map.set(id, modalObj);
@@ -11026,6 +11100,7 @@ class FallbackStore {
         }
       });
       this.customModals = map;
+      this._modalsCachedAt = Date.now();
       this._fullReadAt.set('customModals', Date.now());
       this.scheduleLocalStoreSave();
       this.notify();
