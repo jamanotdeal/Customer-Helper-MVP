@@ -1,29 +1,20 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { ShoppingBag, ArrowRight } from 'lucide-react';
 import { hapticFeedback } from '@/lib/native';
+import { useFloatingBottomOffset } from '@/hooks/useFloatingBottomOffset';
 
 export const FloatingCartBar: React.FC = () => {
   const { totalCartCount, subtotal, openCartDrawer } = useCart();
   const { user, activeMode } = useAuth();
-  const [hasMissingButton, setHasMissingButton] = useState(false);
-
-  // Detect whether the missing item popup/button is present on the current screen
-  useEffect(() => {
-    const checkMissing = () => {
-      const el = document.getElementById('missing-item-floating-button');
-      setHasMissingButton(Boolean(el));
-    };
-
-    checkMissing();
-    const observer = new MutationObserver(checkMissing);
-    observer.observe(document.body, { childList: true, subtree: true });
-
-    return () => observer.disconnect();
-  }, []);
+  const { bottom } = useFloatingBottomOffset({
+    hasBottomNav: Boolean(user),
+    aboveMissingButton: true,
+    gapPx: 12,
+  });
 
   // Only show when cart has items
   if (totalCartCount <= 0) return null;
@@ -41,22 +32,10 @@ export const FloatingCartBar: React.FC = () => {
 
   if (!isCustomer) return null;
 
-  const hasBottomNav = Boolean(user);
-
-  // Position: When the missing item button is present on the screen,
-  // the cart floating bar is positioned BEFORE (above) it with comfortable clearance.
-  // When no missing item button exists, it docks directly above the bottom nav (or screen bottom).
-  const bottomPositionClass = hasMissingButton
-    ? hasBottomNav
-      ? 'bottom-36'
-      : 'bottom-20'
-    : hasBottomNav
-    ? 'bottom-20'
-    : 'bottom-5';
-
   return (
     <div
-      className={`fixed ${bottomPositionClass} left-1/2 -translate-x-1/2 z-40 max-w-[92vw] pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200 select-none transition-all`}
+      className="fixed left-1/2 -translate-x-1/2 z-40 max-w-[92vw] pointer-events-auto select-none"
+      style={{ bottom }}
     >
       <div className="flex items-center gap-1.5 p-1 bg-gray-950/95 text-white rounded-2xl shadow-2xl border border-white/20 backdrop-blur-xl">
         {/* Cart Button with badge & subtotal */}

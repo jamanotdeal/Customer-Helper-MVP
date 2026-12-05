@@ -128,6 +128,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({ activeTab, setActiveTab, o
   return (
     <>
       <nav
+        id="bottom-nav"
         className="fixed bottom-0 left-0 right-0 w-full z-40 bg-white/95 backdrop-blur-md border-t border-gray-100 shadow-xl"
         style={{ paddingBottom: 'max(8px, env(safe-area-inset-bottom))' }}
       >
