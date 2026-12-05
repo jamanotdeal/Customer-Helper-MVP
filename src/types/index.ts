@@ -14,6 +14,10 @@ export type OrderStatus =
 
 export type MissingItemPref = 'SKIP' | 'SIMILAR' | 'CALL';
 
+export type OrderSourcePlatform = 'MOBILE_APP' | 'WEB';
+
+export type OrderClientOs = 'android' | 'ios' | 'other';
+
 export interface OrderItem {
   id: string;
   name: string;
@@ -231,6 +235,10 @@ export interface Order {
     accountDetails?: string;
     status?: 'SUBMITTED' | 'VERIFIED';
   };
+
+  // Client channel & OS captured at order placement
+  orderPlatform?: OrderSourcePlatform;
+  clientOs?: OrderClientOs;
 }
 
 export interface OrderDuePayment {

@@ -105,15 +105,57 @@ export default function PageClient() {
     }
   }, [user?.isBlocked, hasPromptedBlockedUser, isHelperUser, isStoreUser]);
 
-  useEffect(() => {
-    if (user) {
-      triggerCustomModal('LOGIN');
-    }
-  }, [user?.uid]);
+  const authTriggerInitRef = useRef(false);
+  const prevTriggerUidRef = useRef<string | null>(null);
+  const prevDashboardKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    triggerCustomModal('DASHBOARD_OPEN');
-  }, [activeTab]);
+    if (loading) return;
+
+    const currentUid = user?.uid ?? null;
+    if (!authTriggerInitRef.current) {
+      authTriggerInitRef.current = true;
+      prevTriggerUidRef.current = currentUid;
+      if (currentUid && typeof sessionStorage !== 'undefined' && sessionStorage.getItem('jamanot_pending_login_modal') === '1') {
+        sessionStorage.removeItem('jamanot_pending_login_modal');
+        triggerCustomModal('LOGIN');
+      }
+      return;
+    }
+
+    if (currentUid && currentUid !== prevTriggerUidRef.current) {
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem('jamanot_pending_login_modal');
+      }
+      triggerCustomModal('LOGIN');
+    }
+    prevTriggerUidRef.current = currentUid;
+  }, [loading, user?.uid]);
+
+  useEffect(() => {
+    if (loading || !user) {
+      prevDashboardKeyRef.current = null;
+      return;
+    }
+    const dashboardKey = `${user.uid}:${activeMode}:${activeTab}:${isStoreUser ? 'store' : 'std'}`;
+    if (prevDashboardKeyRef.current === dashboardKey) return;
+
+    const isFirstAuthedView = prevDashboardKeyRef.current === null;
+    prevDashboardKeyRef.current = dashboardKey;
+
+    const isDashboardTab =
+      activeTab === 'helper_tasks' ||
+      activeTab === 'wallet' ||
+      activeTab === 'explore' ||
+      activeTab === 'my_orders' ||
+      activeTab === 'admin_panel' ||
+      isStoreUser;
+
+    // Fire on explicit tab/mode switches OR when an authenticated user lands directly on a dashboard view
+    if (!isFirstAuthedView || isDashboardTab) {
+      triggerCustomModal('DASHBOARD_OPEN');
+    }
+  }, [loading, user, activeMode, activeTab, isStoreUser]);
 
   // An order change that was refused because the order had moved on (or been
   // deleted) since this device last saw it. The store has already put the
@@ -341,18 +383,60 @@ export default function PageClient() {
 
 
 
+  // Track customer order completions to trigger ORDER_COMPLETE custom modals cleanly
+  const knownCustomerOrderStatusesRef = useRef<Map<string, string>>(new Map());
+  const customerOrderTriggerInitUidRef = useRef<string | null>(null);
+
   // Check for completed customer orders needing Coin Reward Celebration first, then Feedback
   useEffect(() => {
     if (!user || (activeMode as string) !== 'customer') {
       setCoinRewardOrder(null);
       setFeedbackOrder(null);
+      knownCustomerOrderStatusesRef.current.clear();
+      customerOrderTriggerInitUidRef.current = null;
       return;
     }
 
     const checkDeliveredOrderPopups = () => {
-      const userOrders = Array.from(fallbackStore.orders.values()).filter(
-        (o) => o.customerId === user.uid && o.status === 'DELIVERED'
+      const allCustomerOrders = Array.from(fallbackStore.orders.values()).filter(
+        (o) => o.customerId === user.uid
       );
+      const isInitialSnapshot = customerOrderTriggerInitUidRef.current !== user.uid;
+      let justCompleted = false;
+
+      allCustomerOrders.forEach((o) => {
+        const prevStatus = knownCustomerOrderStatusesRef.current.get(o.id);
+        const isNowDelivered = o.status === 'DELIVERED' || (o.status as string) === 'COMPLETED';
+        const wasDelivered = prevStatus === 'DELIVERED' || prevStatus === 'COMPLETED';
+
+        if (!isInitialSnapshot && prevStatus && !wasDelivered && isNowDelivered) {
+          justCompleted = true;
+          if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(`custom_modal_order_complete_seen_${o.id}`, 'true');
+          }
+        } else if (isInitialSnapshot && isNowDelivered) {
+          const completionTimeStr = o.deliveredAt || o.updatedAt || o.createdAt;
+          const completionMs = completionTimeStr ? new Date(completionTimeStr).getTime() : NaN;
+          const withinTwoHours = !isNaN(completionMs) && Date.now() - completionMs >= 0 && Date.now() - completionMs <= 2 * 60 * 60 * 1000;
+          const alreadyTriggered = typeof localStorage !== 'undefined' && localStorage.getItem(`custom_modal_order_complete_seen_${o.id}`);
+          if (withinTwoHours && !alreadyTriggered) {
+            justCompleted = true;
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem(`custom_modal_order_complete_seen_${o.id}`, 'true');
+            }
+          }
+        }
+        knownCustomerOrderStatusesRef.current.set(o.id, o.status as string);
+      });
+
+      if (allCustomerOrders.length > 0) {
+        customerOrderTriggerInitUidRef.current = user.uid;
+      }
+      if (justCompleted) {
+        triggerCustomModal('ORDER_COMPLETE');
+      }
+
+      const userOrders = allCustomerOrders.filter((o) => o.status === 'DELIVERED');
 
       // 1. Check for uncelebrated delivered order first (Coin Reward Modal)
       const uncelebrated = userOrders.find((o) => {

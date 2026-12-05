@@ -1049,6 +1049,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/popup-closed-by-user') {
           console.info('[Auth] Popup blocked, falling back to redirect.');
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('jamanot_pending_login_modal', '1');
+          }
           await signInWithRedirect(auth, googleProvider);
         } else if (err?.code === 'auth/unauthorized-domain') {
           if (typeof window !== 'undefined' && (window as any).showCustomAlert) {

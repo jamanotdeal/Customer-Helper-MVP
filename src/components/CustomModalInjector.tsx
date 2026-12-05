@@ -6,44 +6,71 @@ import { AdminCustomModalConfig } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { useAuth } from '@/context/AuthContext';
 import { X, ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
-import { parse24HourTime } from './admin/TimePickerInput';
+import {
+  ACTION_MODAL_FRESHNESS_MS,
+  STICKY_MODAL_TRIGGERS,
+  doesModalMatchAudience,
+  doesModalMatchPlatform,
+  formatLocalDateStr,
+  getNextModalScheduleCheckDelayMs,
+  isCurrentClientMobileApp,
+  isModalEnabled,
+  isModalInSchedule,
+  normalizeModalFrequency,
+  normalizeModalTrigger,
+} from '@/lib/customModalUtils';
 
 interface CustomModalInjectorProps {
   currentEvent?: string; // e.g. 'FIRST_VISIT', 'LOGIN', 'REQUEST_SUBMIT', 'ORDER_COMPLETE', 'DASHBOARD_OPEN'
 }
+
+interface FiredEventRecord {
+  token: number;
+  firedAt: number;
+}
+
+// Buffer events fired before CustomModalInjector mounts so none are ever lost
+const pendingPreMountEvents: string[] = [];
+let injectorMountedCount = 0;
 
 /**
  * Global helper to trigger custom modals on demand from any component in the app.
  * Usage: triggerCustomModal('ADD_TO_CART');
  */
 export function triggerCustomModal(eventName: string) {
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('modal_trigger', { detail: eventName }));
+  if (typeof window === 'undefined' || !eventName) return;
+  const normalized = normalizeModalTrigger(eventName);
+  if (injectorMountedCount === 0) {
+    pendingPreMountEvents.push(normalized);
   }
+  window.dispatchEvent(new CustomEvent('modal_trigger', { detail: normalized }));
 }
 
-// Convert any time string (24h or 12h e.g. "14:30" or "02:30 PM") to total minutes from midnight
-const parseTimeToMinutes = (tStr?: string): number | null => {
-  if (!tStr || typeof tStr !== 'string' || !tStr.includes(':')) return null;
-  const parsed = parse24HourTime(tStr);
-  let h24 = parsed.hour12;
-  if (parsed.ampm === 'AM') {
-    if (h24 === 12) h24 = 0;
-  } else {
-    if (h24 !== 12) h24 += 12;
-  }
-  return h24 * 60 + parsed.minute;
-};
+function preloadImage(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof Image === 'undefined') {
+      resolve(false);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => resolve(true);
+    img.onerror = () => resolve(false);
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      resolve(true);
+    }
+  });
+}
 
 export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
   currentEvent = 'FIRST_VISIT',
 }) => {
-  const { user } = useAuth();
+  const { user, activeMode } = useAuth();
   const [activeModals, setActiveModals] = useState<AdminCustomModalConfig[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
 
-  // Critical requirement: Until the custom modal image is completely loaded in memory,
+  // Until the custom modal image is completely loaded in memory,
   // the modal UI (including backdrop & close button) will NOT be visible to users.
   const [isImageReady, setIsImageReady] = useState(false);
 
@@ -53,191 +80,225 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
   const [dragCurrentX, setDragCurrentX] = useState(0);
   const sliderContainerRef = useRef<HTMLDivElement>(null);
 
-  // Track fired events so multiple triggers can be handled cleanly
-  const [firedEvents, setFiredEvents] = useState<Set<string>>(() => new Set([currentEvent]));
+  // Occurrence tokens per trigger event & per-modal dismissed tokens
+  const eventCounterRef = useRef(1);
+  const firedEventsRef = useRef<Record<string, FiredEventRecord>>({
+    [normalizeModalTrigger(currentEvent)]: { token: 1, firedAt: Date.now() },
+  });
+  const dismissedTokenByModalRef = useRef<Record<string, number>>({});
+  const displayedTokenByModalRef = useRef<Record<string, number>>({});
+  const activeModalsRef = useRef<AdminCustomModalConfig[]>([]);
+  activeModalsRef.current = activeModals;
+  const currentIndexRef = useRef(0);
+  currentIndexRef.current = currentIndex;
 
-  // Check matching modals based on all fired events and admin configuration rules
+  const userRef = useRef(user);
+  userRef.current = user;
+  const activeModeRef = useRef(activeMode);
+  activeModeRef.current = activeMode;
+  const currentEventRef = useRef(normalizeModalTrigger(currentEvent));
+  currentEventRef.current = normalizeModalTrigger(currentEvent);
+
+  const checkSequenceRef = useRef(0);
+  const scheduleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const checkCustomModals = useCallback(() => {
+    const seq = ++checkSequenceRef.current;
     const allModals = Array.from(fallbackStore.customModals.values());
-    if (allModals.length === 0) return;
 
-    const isMobileAppUser =
-      typeof window !== 'undefined' &&
-      (window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as any).standalone === true ||
-        (window as any).isNativeApp === true ||
-        (window as any).isApp === true ||
-        /wv|TWA|AndroidApp|JamanotApp|Jamanot/i.test(navigator.userAgent || '') ||
-        /(iPhone|iPod|iPad).*AppleWebKit(?!.*Safari)/i.test(navigator.userAgent || ''));
+    // Schedule next boundary re-evaluation so time-based modals open/close on time
+    if (scheduleTimerRef.current) {
+      clearTimeout(scheduleTimerRef.current);
+      scheduleTimerRef.current = null;
+    }
+    const nextCheckMs = getNextModalScheduleCheckDelayMs(allModals);
+    if (nextCheckMs !== null) {
+      scheduleTimerRef.current = setTimeout(() => {
+        checkCustomModals();
+      }, nextCheckMs);
+    }
 
-    const now = new Date();
-    const year = now.getFullYear();
-    const month = String(now.getMonth() + 1).padStart(2, '0');
-    const day = String(now.getDate()).padStart(2, '0');
-    const todayStr = `${year}-${month}-${day}`;
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-    const matching = allModals.filter((modal) => {
-      // Must be enabled and have an image URL
-      if (!modal.isEnabled || !modal.imageUrl || !modal.imageUrl.trim()) return false;
-
-      // 1. Event trigger match
-      const trigger = modal.triggerEvent || 'FIRST_VISIT';
-      if (!firedEvents.has(trigger) && trigger !== 'FIRST_VISIT' && currentEvent !== trigger) {
-        return false;
+    if (allModals.length === 0) {
+      if (activeModalsRef.current.length > 0) {
+        setActiveModals([]);
+        setIsImageReady(false);
       }
+      return;
+    }
+
+    const isMobileAppUser = isCurrentClientMobileApp();
+    const now = new Date();
+    const nowMs = now.getTime();
+    const todayStr = formatLocalDateStr(now);
+    const liveUser = userRef.current;
+    const liveMode = activeModeRef.current;
+
+    const matchingWithTokens: { modal: AdminCustomModalConfig; token: number }[] = [];
+
+    for (const modal of allModals) {
+      // 1. Enabled & valid image
+      if (!isModalEnabled(modal)) continue;
 
       // 2. Platform match (Web vs Mobile App)
-      const platform = (modal.targetPlatform || (
-        modal.targetAudience === 'WEBSITE_USERS' || modal.targetAudience === 'website'
-          ? 'WEB'
-          : modal.targetAudience === 'MOBILE_APP_USERS' || modal.targetAudience === 'mobile_app'
-          ? 'MOBILE_APP'
-          : 'ALL'
-      )).toUpperCase();
+      if (!doesModalMatchPlatform(modal, isMobileAppUser)) continue;
 
-      if (platform === 'MOBILE_APP' && !isMobileAppUser) return false;
-      if (platform === 'WEB' && isMobileAppUser) return false;
-
-      // 3. Target audience match (Ensure 'ALL' works for unauthenticated visitors and authenticated users alike)
-      const audience = (modal.targetAudience || 'ALL').toUpperCase();
-
-      if (audience === 'ALL' || audience === 'WEBSITE_USERS' || audience === 'MOBILE_APP_USERS') {
-        // Matches everyone — unauthenticated visitors, customers, helpers, admins
-      } else if (audience === 'LOGGED_OUT') {
-        if (user) return false;
-      } else if (audience === 'LOGGED_IN') {
-        if (!user) return false;
-      } else if (audience === 'CUSTOMERS') {
-        if (!user || user.isHelper) return false;
-      } else if (audience === 'HELPERS') {
-        if (!user || !user.isHelper) return false;
-      } else if (audience === 'COMMUTER_HELPERS') {
-        if (!user || !user.isHelper || user.helperType !== 'commuter') return false;
-      } else if (audience === 'DEDICATED_HELPERS') {
-        if (!user || !user.isHelper || user.helperType !== 'dedicated') return false;
-      } else {
-        const customSegments = [
-          'MULTIPLE_ORDERS',
-          'WEEKLY_2_ORDERS',
-          'WEEKLY_1_ORDERS',
-          'INACTIVE_1_WEEK',
-          'INACTIVE_2_WEEKS',
-          'NEVER_ORDERED',
-          'RARE_ORDERS_WEEK',
-          'RARE_ORDERS_MONTH',
-          'NEW_REGISTERED',
-        ];
-        if (customSegments.includes(audience)) {
-          if (!user) return false;
-          if (!fallbackStore.doesUserMatchSegment(user, audience)) return false;
-        }
+      // 3. Target audience match
+      if (
+        !doesModalMatchAudience(modal, liveUser, liveMode, (u, seg) =>
+          fallbackStore.doesUserMatchSegment(u, seg)
+        )
+      ) {
+        continue;
       }
 
-      // 4. Showing Date & Closing Date Check
-      if (modal.expiresAt && now.getTime() > new Date(modal.expiresAt).getTime()) return false;
-      if (modal.startDate && todayStr < modal.startDate) return false;
-      if (modal.endDate && todayStr > modal.endDate) return false;
+      // 4. Showing Date/Time & Closing Date/Time Check
+      if (!isModalInSchedule(modal, now)) continue;
 
-      // 5. Showing Time & Closing Time Check
-      const effectiveStartTime = modal.startTime || modal.scheduledTime;
-      if (effectiveStartTime) {
-        const startMinutes = parseTimeToMinutes(effectiveStartTime);
-        if (startMinutes !== null) {
-          if (modal.startDate && todayStr === modal.startDate && currentMinutes < startMinutes) return false;
-          if (!modal.startDate && currentMinutes < startMinutes) return false;
-        }
+      // 5. Event trigger match
+      const trigger = normalizeModalTrigger(modal.triggerEvent);
+      const firedRecord = firedEventsRef.current[trigger];
+      if (!firedRecord) continue;
+
+      // Action triggers (e.g. ADD_TO_CART) only fire within freshness window unless already displayed
+      const isAlreadyActive = activeModalsRef.current.some((m) => m.id === modal.id);
+      if (
+        !isAlreadyActive &&
+        !STICKY_MODAL_TRIGGERS.has(trigger) &&
+        nowMs - firedRecord.firedAt > ACTION_MODAL_FRESHNESS_MS
+      ) {
+        continue;
       }
 
-      const effectiveEndTime = modal.endTime || modal.expiryTime;
-      if (effectiveEndTime) {
-        const endMinutes = parseTimeToMinutes(effectiveEndTime);
-        if (endMinutes !== null) {
-          if (modal.endDate && todayStr === modal.endDate && currentMinutes > endMinutes) return false;
-          if (!modal.endDate && currentMinutes > endMinutes) return false;
-        }
+      // Skip if user already dismissed this exact event occurrence (prevents ALWAYS modals from reopening on store notify)
+      if (dismissedTokenByModalRef.current[modal.id] === firedRecord.token) {
+        continue;
       }
 
-      // 6. Frequency & Repeated Activity Check
+      // 6. Persistent Frequency Check (ONCE_EVER, ONCE_PER_SESSION, DAILY)
+      const freq = normalizeModalFrequency(modal);
       const storageKey = `custom_modal_shown_${modal.id}`;
-      const freq = modal.displayFrequency || 'ONCE_PER_SESSION';
-
       if (freq === 'ONCE_EVER' && typeof localStorage !== 'undefined') {
-        if (localStorage.getItem(storageKey)) return false;
+        if (localStorage.getItem(storageKey)) continue;
       } else if (freq === 'ONCE_PER_SESSION' && typeof sessionStorage !== 'undefined') {
-        if (sessionStorage.getItem(storageKey)) return false;
-      } else if ((freq === 'DAILY' || modal.repeatedDaily) && typeof localStorage !== 'undefined') {
+        if (sessionStorage.getItem(storageKey)) continue;
+      } else if (freq === 'DAILY' && typeof localStorage !== 'undefined') {
         const todayKey = `custom_modal_shown_daily_${modal.id}_${todayStr}`;
-        if (localStorage.getItem(todayKey)) return false;
+        if (localStorage.getItem(todayKey)) continue;
       }
 
-      return true;
+      matchingWithTokens.push({ modal, token: firedRecord.token });
+    }
+
+    const matching = matchingWithTokens.map((entry) => entry.modal);
+
+    if (matching.length === 0) {
+      if (activeModalsRef.current.length > 0) {
+        setActiveModals([]);
+        setIsImageReady(false);
+      }
+      return;
+    }
+
+    // Check if matching set is identical to currently displayed modals (preserve slide index)
+    const prevIds = activeModalsRef.current.map((m) => m.id).join('|');
+    const nextIds = matching.map((m) => m.id).join('|');
+    if (prevIds === nextIds && activeModalsRef.current.length > 0) {
+      return;
+    }
+
+    // Record displayed tokens
+    matchingWithTokens.forEach(({ modal, token }) => {
+      displayedTokenByModalRef.current[modal.id] = token;
     });
 
-    if (matching.length > 0) {
-      // PRELOAD the banner image first!
-      // Do not show any modal UI until the image is completely loaded.
-      const firstImage = matching[0]?.imageUrl;
-      if (firstImage) {
-        const img = new Image();
-        img.src = firstImage;
-        if (img.complete && img.naturalWidth > 0) {
-          setActiveModals(matching);
-          setCurrentIndex(0);
-          setIsImageReady(true);
-        } else {
-          img.onload = () => {
-            setActiveModals(matching);
-            setCurrentIndex(0);
-            setIsImageReady(true);
-          };
-          img.onerror = () => {
-            setIsImageReady(false);
-          };
-        }
+    // Preload all candidate images; show every modal whose image loads cleanly
+    Promise.all(matching.map((m) => preloadImage(m.imageUrl!.trim()))).then((results) => {
+      if (seq !== checkSequenceRef.current) return;
+      const loadedModals = matching.filter((_, idx) => results[idx]);
+      if (loadedModals.length === 0) {
+        setActiveModals([]);
+        setIsImageReady(false);
+        return;
       }
-    } else {
-      setActiveModals([]);
-      setIsImageReady(false);
-    }
-  }, [firedEvents, currentEvent, user]);
 
-  // Load custom modals immediately on mount so visitors and unauthenticated users get them
+      const prev = activeModalsRef.current;
+      const prevActiveId = prev[currentIndexRef.current]?.id;
+      const keptIdx = prevActiveId
+        ? loadedModals.findIndex((m) => m.id === prevActiveId)
+        : -1;
+      setCurrentIndex(keptIdx >= 0 ? keptIdx : 0);
+      setActiveModals(loadedModals);
+      setIsImageReady(true);
+    });
+  }, []);
+
+  const recordFiredEvent = useCallback(
+    (eventName: string) => {
+      const normalized = normalizeModalTrigger(eventName);
+      if (!normalized) return;
+      const nextToken = ++eventCounterRef.current;
+      firedEventsRef.current[normalized] = {
+        token: nextToken,
+        firedAt: Date.now(),
+      };
+      checkCustomModals();
+    },
+    [checkCustomModals]
+  );
+
+  // Re-evaluate when user, activeMode, or currentEvent prop changes
   useEffect(() => {
-    // 1. Fetch from Firestore / localStorage cache
+    const normalized = normalizeModalTrigger(currentEvent);
+    if (!firedEventsRef.current[normalized]) {
+      const nextToken = ++eventCounterRef.current;
+      firedEventsRef.current[normalized] = {
+        token: nextToken,
+        firedAt: Date.now(),
+      };
+    }
+    checkCustomModals();
+  }, [user, activeMode, currentEvent, checkCustomModals]);
+
+  // Mount-once lifecycle: store subscription, custom event listener, and smart triggers
+  useEffect(() => {
+    injectorMountedCount += 1;
+
+    // 1. Fetch from Firestore / localStorage cache & evaluate immediately
     fallbackStore.loadModalsCached();
     checkCustomModals();
     const unsub = fallbackStore.subscribe(checkCustomModals);
+
+    // Flush any triggers dispatched before mount
+    if (pendingPreMountEvents.length > 0) {
+      const queued = pendingPreMountEvents.splice(0, pendingPreMountEvents.length);
+      queued.forEach((evt) => recordFiredEvent(evt));
+    }
 
     // 2. Global custom event listener for instant reactive triggers
     const handleTriggerEvent = (e: Event) => {
       const customEvt = e as CustomEvent<string>;
       if (customEvt.detail) {
-        setFiredEvents((prev) => {
-          const next = new Set(prev);
-          next.add(customEvt.detail);
-          return next;
-        });
+        recordFiredEvent(customEvt.detail);
       }
     };
     window.addEventListener('modal_trigger', handleTriggerEvent);
 
-    // 3. Smart Trigger: 5s Time Delay
+    // 3. Smart Trigger: 5s Time Delay (mount-stable, never reset by other events)
     const timer5s = setTimeout(() => {
-      setFiredEvents((prev) => new Set(prev).add('TIME_DELAY_5S'));
+      recordFiredEvent('TIME_DELAY_5S');
     }, 5000);
 
-    // 4. Smart Trigger: 10s Time Delay
+    // 4. Smart Trigger: 10s Time Delay (mount-stable, never reset by other events)
     const timer10s = setTimeout(() => {
-      setFiredEvents((prev) => new Set(prev).add('TIME_DELAY_10S'));
+      recordFiredEvent('TIME_DELAY_10S');
     }, 10000);
 
     // 5. Smart Trigger: Scroll 50%
     const handleScroll = () => {
       const totalScrollable = document.documentElement.scrollHeight - window.innerHeight;
       if (totalScrollable > 0 && window.scrollY / totalScrollable >= 0.5) {
-        setFiredEvents((prev) => new Set(prev).add('SCROLL_50'));
         window.removeEventListener('scroll', handleScroll);
+        recordFiredEvent('SCROLL_50');
       }
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -245,21 +306,36 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
     // 6. Smart Trigger: Exit Intent (Cursor leaves towards top of window)
     const handleMouseLeave = (e: MouseEvent) => {
       if (e.clientY <= 15) {
-        setFiredEvents((prev) => new Set(prev).add('EXIT_INTENT'));
         document.removeEventListener('mouseleave', handleMouseLeave);
+        recordFiredEvent('EXIT_INTENT');
       }
     };
     document.addEventListener('mouseleave', handleMouseLeave);
 
+    // 7. Re-evaluate when app returns to foreground (time/date may have changed while backgrounded)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fallbackStore.loadModalsCached();
+        checkCustomModals();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     return () => {
+      injectorMountedCount = Math.max(0, injectorMountedCount - 1);
       unsub();
+      if (scheduleTimerRef.current) {
+        clearTimeout(scheduleTimerRef.current);
+        scheduleTimerRef.current = null;
+      }
       window.removeEventListener('modal_trigger', handleTriggerEvent);
       clearTimeout(timer5s);
       clearTimeout(timer10s);
       window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('mouseleave', handleMouseLeave);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [checkCustomModals]);
+  }, [checkCustomModals, recordFiredEvent]);
 
   // Autoplay functionality for multi-modal slider
   useEffect(() => {
@@ -275,20 +351,25 @@ export const CustomModalInjector: React.FC<CustomModalInjectorProps> = ({
   // Handle modal close & store frequency records
   const handleClose = () => {
     const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate()
-    ).padStart(2, '0')}`;
+    const todayStr = formatLocalDateStr(now);
 
-    // Mark frequency for all active modals in this view
+    // Mark frequency and dismissed token for all active modals in this view
     activeModals.forEach((modal) => {
+      const trigger = normalizeModalTrigger(modal.triggerEvent);
+      const token =
+        displayedTokenByModalRef.current[modal.id] ||
+        firedEventsRef.current[trigger]?.token ||
+        eventCounterRef.current;
+      dismissedTokenByModalRef.current[modal.id] = token;
+
       const storageKey = `custom_modal_shown_${modal.id}`;
-      const freq = modal.displayFrequency || 'ONCE_PER_SESSION';
+      const freq = normalizeModalFrequency(modal);
 
       if (freq === 'ONCE_EVER' && typeof localStorage !== 'undefined') {
         localStorage.setItem(storageKey, 'true');
       } else if (freq === 'ONCE_PER_SESSION' && typeof sessionStorage !== 'undefined') {
         sessionStorage.setItem(storageKey, 'true');
-      } else if ((freq === 'DAILY' || modal.repeatedDaily) && typeof localStorage !== 'undefined') {
+      } else if (freq === 'DAILY' && typeof localStorage !== 'undefined') {
         localStorage.setItem(`custom_modal_shown_daily_${modal.id}_${todayStr}`, 'true');
       }
     });

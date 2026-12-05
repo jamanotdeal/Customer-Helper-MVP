@@ -21,6 +21,7 @@ import {
   getPreviousCustomerContact,
 } from '@/lib/storage';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
+import { triggerCustomModal } from './CustomModalInjector';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 import {
@@ -367,6 +368,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
 
       // 1. Add order to Firestore & local cache
       await fallbackStore.addOrder(orderData);
+      triggerCustomModal('REQUEST_SUBMIT');
 
       // 2. Remember customer phone and delivery location
       if (customerPhone.trim()) {

@@ -13,6 +13,7 @@ import { hapticFeedback } from '@/lib/native';
 import { calculateEstimatedFee, calculateDistanceKm } from '@/lib/pricing';
 import { useCart } from '@/context/CartContext';
 import { CartSummaryDrawer } from './CartSummaryDrawer';
+import { triggerCustomModal } from './CustomModalInjector';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
   ArrowLeft,
@@ -99,6 +100,10 @@ export const StorePage: React.FC<StorePageProps> = ({
   const isOpen = isShopOpenNow(shop);
 
   // Guard against blocked shops
+  useEffect(() => {
+    triggerCustomModal('STORE_VIEW');
+  }, [shop.id]);
+
   useEffect(() => {
     const checkBlocked = () => {
       const live = fallbackStore.shops.get(shop.id) || shop;

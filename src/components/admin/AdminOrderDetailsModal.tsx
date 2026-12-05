@@ -46,6 +46,7 @@ import {
 import { AssignHelperModal } from './AssignHelperModal';
 import { AdminStoreOrderDetailsModal } from './AdminStoreOrderDetailsModal';
 import { AdminOrderItemsSection } from './AdminOrderItemsSection';
+import { OrderSourceBadge } from './OrderSourceBadge';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminOrderDetailsModalProps {
@@ -1297,6 +1298,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                     <Clock className="w-3 h-3 text-purple-300" />
                     <span>{order.status === 'DELIVERED' ? `delivered in: ${getDeliveryDurationText(order)}` : order.status === 'CANCELED' ? `cancelled in: ${getDeliveryDurationText(order)}` : `Running: ${getElapsedTime(order)}`}</span>
                   </span>
+                  <OrderSourceBadge order={order} darkSurface />
                 </div>
                 <div className="flex items-center flex-wrap gap-x-3 gap-y-1 text-[11px] text-purple-200 font-medium mt-1">
                   <span>Placed: {formatCreatedAt(order.createdAt)}</span>
@@ -1524,6 +1526,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                       Alt: <strong className="text-slate-900">{order.alternativePhone}</strong>
                     </span>
                   )}
+                  <OrderSourceBadge order={order} />
                 </div>
               </div>
 

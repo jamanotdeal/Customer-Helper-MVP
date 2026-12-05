@@ -14,6 +14,7 @@ import { sortShopsByFeedbackAndNew } from '@/utils/storeRanking';
 
 import { ServiceSelectPopup } from './ServiceSelectPopup';
 import { getServiceIconInfo } from './ServiceIcon';
+import { triggerCustomModal } from './CustomModalInjector';
 
 interface StoreGridProps {
   onStoreClick?: (shop: Shop) => void;
@@ -626,6 +627,10 @@ const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, storeTypes, i
   const [products, setProducts] = useState<StoreProduct[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState<'products' | 'manage'>('products');
+
+  useEffect(() => {
+    triggerCustomModal('STORE_VIEW');
+  }, [shop.id]);
 
   useEffect(() => {
     let isMounted = true;

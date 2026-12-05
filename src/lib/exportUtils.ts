@@ -7,6 +7,7 @@
 
 import { Order, UserProfile, OrderFeedback, RewardClaim, ShopOrder } from '@/types';
 import { getCachedHelperLabel, lowerHelperLabel, pluralizeHelperLabel } from './helperLabel';
+import { formatClientOsLabel, formatOrderPlatformLabel } from './clientPlatform';
 
 // ---------------------------------------------------------------------------
 // Core helpers
@@ -216,6 +217,8 @@ function getOrderHeaders(): string[] {
   return [
     '#',
     'Order ID',
+    'Source Platform',
+    'Device OS',
     'Customer',
     'Customer Phone',
     lbl,
@@ -236,6 +239,8 @@ function ordersToRows(orders: Order[]): (string | number)[][] {
   return orders.map((o, i) => [
     i + 1,
     o.id,
+    o.orderPlatform ? formatOrderPlatformLabel(o.orderPlatform) : 'Untracked',
+    o.clientOs ? formatClientOsLabel(o.clientOs) : 'Untracked',
     o.customerName || '',
     o.customerPhone || '',
     o.helperName || '',

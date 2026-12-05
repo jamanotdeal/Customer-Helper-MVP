@@ -84,6 +84,7 @@ import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
 import { getItemQuantityNum } from './itemUtils';
+import { detectClientOrderContext } from './clientPlatform';
 import {
   DEFAULT_HELPER_LABEL,
   bnHelper,
@@ -2560,7 +2561,11 @@ class FallbackStore {
       .then((snapshot) => {
         this.customModals.clear();
         snapshot.forEach((docSnap) => {
-          this.customModals.set(docSnap.id, docSnap.data() as AdminCustomModalConfig);
+          const c = docSnap.data() as AdminCustomModalConfig;
+          const id = c.id || docSnap.id;
+          if (id) {
+            this.customModals.set(id, { ...c, id });
+          }
         });
         this._modalsCachedAt = Date.now();
         this.scheduleLocalStoreSave();
@@ -5532,6 +5537,15 @@ class FallbackStore {
   }
 
   public async addOrder(order: Order) {
+    if (!order.orderPlatform || !order.clientOs) {
+      const detected = detectClientOrderContext();
+      order = {
+        ...order,
+        orderPlatform: order.orderPlatform || detected.orderPlatform,
+        clientOs: order.clientOs || detected.clientOs,
+      };
+    }
+
     const customer = this.users.get(order.customerId);
     const isBlockedCustomer = Boolean(
       customer?.isBlocked ||
@@ -9892,9 +9906,12 @@ class FallbackStore {
 
   public async saveCustomModal(config: AdminCustomModalConfig) {
     this.customModals.set(config.id, config);
+    this._modalsCachedAt = Date.now();
+    this.scheduleLocalStoreSave();
     this.notify();
     try {
-      await setDoc(doc(db, 'customModals', config.id), cleanForFirestore(config), { merge: true });
+      // Replace full document so cleared optional fields (startDate/endDate/startTime/endTime/linkUrl) are removed in Firestore
+      await setDoc(doc(db, 'customModals', config.id), cleanForFirestore(config));
     } catch (e: any) {
       console.warn('[Firestore] saveCustomModal note (saved locally):', e?.message || e);
     }
@@ -9902,6 +9919,8 @@ class FallbackStore {
 
   public async deleteCustomModal(modalId: string) {
     this.customModals.delete(modalId);
+    this._modalsCachedAt = Date.now();
+    this.scheduleLocalStoreSave();
     this.notify();
     try {
       await deleteDoc(doc(db, 'customModals', modalId));

@@ -18,6 +18,7 @@ import { HelperRetailerDetailsModal } from './HelperRetailerDetailsModal';
 import { formatItemQuantityUnit, calculateOrderProductCost } from '@/lib/itemUtils';
 import { EditOrderDetailsModal } from './EditOrderDetailsModal';
 import { getOrderStoreInfo } from '@/utils/orderUtils';
+import { triggerCustomModal } from './CustomModalInjector';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 
@@ -2331,6 +2332,9 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
       return { ...o, ...updateData };
     });
+    if (newStatus === 'DELIVERED') {
+      triggerCustomModal('ORDER_COMPLETE');
+    }
   };
 
   const toggleParsedItemPurchased = (subId: string, originalId: string, itemName?: string) => {

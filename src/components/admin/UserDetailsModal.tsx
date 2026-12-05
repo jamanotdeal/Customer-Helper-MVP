@@ -35,6 +35,7 @@ import {
   Calendar,
 } from 'lucide-react';
 import { AdminOrderDetailsModal } from './AdminOrderDetailsModal';
+import { OrderSourceBadge } from './OrderSourceBadge';
 import { PaginationControl } from './PaginationControl';
 import { useAuth } from '@/context/AuthContext';
 import { DraggableTabsContainer } from './DraggableTabsContainer';
@@ -1525,7 +1526,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                         className="p-3.5 rounded-2xl bg-white border border-gray-200 hover:border-purple-300 hover:shadow-soft transition-all cursor-pointer flex items-center justify-between"
                       >
                         <div className="space-y-1">
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                             <span className="font-black text-gray-900">#{ord.id}</span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${ord.status === 'DELIVERED'
@@ -1537,6 +1538,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                             >
                               {ord.status}
                             </span>
+                            <OrderSourceBadge order={ord} compact />
                           </div>
                           <p className="font-extrabold text-gray-800">{ord.title || ord.items?.[0]?.name || 'Order'}</p>
                           <p className="text-[11px] text-gray-500">
@@ -1600,7 +1602,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                         className="p-3.5 rounded-2xl bg-white border border-gray-200 hover:border-purple-300 hover:shadow-soft transition-all cursor-pointer flex items-center justify-between"
                       >
                         <div className="space-y-1">
-                          <div className="flex items-center space-x-2">
+                          <div className="flex items-center space-x-2 flex-wrap gap-y-1">
                             <span className="font-black text-gray-900">#{ord.id}</span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${ord.status === 'DELIVERED'
@@ -1612,6 +1614,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
                             >
                               {ord.status}
                             </span>
+                            <OrderSourceBadge order={ord} compact />
                           </div>
                           <p className="font-extrabold text-gray-800">{ord.title || ord.items?.[0]?.name || 'Order'}</p>
                           <p className="text-[11px] text-gray-500">

@@ -5,6 +5,7 @@ import { Order, HelperApplication, StoreApplication, WithdrawalRequest, PricingS
 import { fallbackStore, db, versionOf } from '@/lib/firebase';
 import { computeShopMetrics, createUserOrderStats, sortByDate } from '@/lib/adminMetrics';
 import type { ShopMetrics } from '@/lib/adminMetrics';
+import { computeOrderPlatformStats } from '@/lib/clientPlatform';
 import { collection, query, where, orderBy, limit, sum } from 'firebase/firestore';
 import { getDocs, getCountFromServer, getAggregateFromServer } from '@/lib/firestoreMetered';
 import { useModal } from './CustomModal';
@@ -62,6 +63,8 @@ import {
   Edit,
   Calendar,
   Globe,
+  Smartphone,
+  Monitor,
   Download,
   Store,
   Star,
@@ -90,6 +93,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { PaginationControl } from './admin/PaginationControl';
+import { OrderSourceBadge } from './admin/OrderSourceBadge';
 import { AdminOrderDetailsModal } from './admin/AdminOrderDetailsModal';
 import { AssignHelperModal } from './admin/AssignHelperModal';
 import { CustomerHistoryModal } from './admin/CustomerHistoryModal';
@@ -926,6 +930,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [withdrawalTypeFilter, setWithdrawalTypeFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<'NEWEST' | 'OLDEST' | 'FEE_HIGH' | 'FEE_LOW' | 'ORDERS_HIGH' | 'SPENT_HIGH'>('NEWEST');
   const [ordersHelperFilter, setOrdersHelperFilter] = useState<string>('ALL');
+  const [ordersPlatformFilter, setOrdersPlatformFilter] = useState<'ALL' | 'MOBILE_APP' | 'WEB' | 'OS_ANDROID' | 'OS_IOS' | 'OS_OTHER'>('ALL');
   const [feedbackSortColumn, setFeedbackSortColumn] = useState<string>('createdAt');
   const [feedbackSortDirection, setFeedbackSortDirection] = useState<'asc' | 'desc'>('desc');
   const [replyingToFeedbackId, setReplyingToFeedbackId] = useState<string | null>(null);
@@ -1768,6 +1773,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
   }, [scopedAllOrders, rangeStartIso, rangeEndIso]);
 
+  // Order Source (Mobile App vs Website) and OS (Android / iOS) percentages in the selected date range.
+  const orderPlatformStats = React.useMemo(() => {
+    const inRange = scopedAllOrders.filter((o) => isInRange(o.createdAt, rangeStartIso, rangeEndIso));
+    return computeOrderPlatformStats(inRange);
+  }, [scopedAllOrders, rangeStartIso, rangeEndIso]);
+
   const totalPendingPayoutAmount = pendingWds.reduce((sum, w) => sum + w.amount, 0);
 
   const approvedHelpersCount = useMemo(() => {
@@ -2353,6 +2364,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
     }
 
+    // Platform & OS filter
+    if (ordersPlatformFilter !== 'ALL') {
+      if (ordersPlatformFilter === 'MOBILE_APP' || ordersPlatformFilter === 'WEB') {
+        list = list.filter((o) => o.orderPlatform === ordersPlatformFilter);
+      } else if (ordersPlatformFilter === 'OS_ANDROID') {
+        list = list.filter((o) => o.clientOs === 'android');
+      } else if (ordersPlatformFilter === 'OS_IOS') {
+        list = list.filter((o) => o.clientOs === 'ios');
+      } else if (ordersPlatformFilter === 'OS_OTHER') {
+        list = list.filter((o) => o.clientOs === 'other');
+      }
+    }
+
     // Sorting (Default Latest First)
     if (sortBy === 'FEE_HIGH') {
       list.sort((a, b) => b.deliveryFee - a.deliveryFee);
@@ -2867,7 +2891,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     () => (activeTab === 'ORDERS' ? getProcessedOrders(serverOrders !== null ? serverOrders : allOrders) : []),
     // getProcessedOrders reads exactly the filters listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [activeTab, serverOrders, allOrders, rangeStartIso, rangeEndIso, ordersAppliedSearchQuery, statusFilter, ordersHelperFilter, sortBy]
+    [activeTab, serverOrders, allOrders, rangeStartIso, rangeEndIso, ordersAppliedSearchQuery, statusFilter, ordersHelperFilter, ordersPlatformFilter, sortBy]
   );
   // Which order is each customer's first — for the "first order" badge.
   const firstOrderIds = React.useMemo(
@@ -3164,6 +3188,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => {
             if (isTabAllowed('ORDERS')) {
               setStatusFilter('ALL');
+              setOrdersPlatformFilter('ALL');
               setCurrentPage(1);
               setActiveTab('ORDERS');
             }
@@ -3315,6 +3340,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClick={() => {
             if (isTabAllowed('ORDERS')) {
               setStatusFilter('ALL');
+              setOrdersPlatformFilter('ALL');
               setCurrentPage(1);
               setActiveTab('ORDERS');
             }
@@ -3387,6 +3413,222 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <div className="text-[11px] font-bold text-amber-700/80">Unassigned</div>
             </button>
+          </div>
+        </div>
+
+        {/* Order Source Breakdown: Mobile App vs Website */}
+        <div
+          onClick={() => {
+            if (isTabAllowed('ORDERS')) {
+              setOrdersPlatformFilter('ALL');
+              setCurrentPage(1);
+              setActiveTab('ORDERS');
+            }
+          }}
+          className={`sm:col-span-1 md:col-span-2 p-5 rounded-3xl border shadow-soft transition-all ${isTabAllowed('ORDERS')
+            ? 'bg-white border-gray-100 hover:border-indigo-300 cursor-pointer'
+            : 'opacity-50 cursor-not-allowed bg-gray-50 border-gray-100'
+            }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <span className="text-xs font-extrabold text-gray-500 uppercase tracking-wider block">
+                Order Channel · {describeRange(dateRange)}
+              </span>
+              <span className="text-[11px] font-semibold text-gray-400">
+                {orderPlatformStats.trackedPlatformCount > 0
+                  ? `${orderPlatformStats.trackedPlatformCount} tracked of ${orderPlatformStats.totalOrders} orders`
+                  : 'Waiting for tracked orders in range'}
+              </span>
+            </div>
+            <div className="p-2 rounded-2xl bg-indigo-100 text-indigo-700 shrink-0">
+              <Smartphone className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 mb-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isTabAllowed('ORDERS')) {
+                  setOrdersPlatformFilter('MOBILE_APP');
+                  setCurrentPage(1);
+                  setActiveTab('ORDERS');
+                }
+              }}
+              title={`Mobile App orders (${describeRange(dateRange)}): ${orderPlatformStats.mobileAppCount}/${orderPlatformStats.trackedPlatformCount}`}
+              className="text-left rounded-2xl p-2.5 bg-indigo-50/70 hover:bg-indigo-100/80 border border-indigo-100 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[11px] font-extrabold text-indigo-900 flex items-center gap-1">
+                  <Smartphone className="w-3.5 h-3.5 text-indigo-600" />
+                  Mobile App
+                </span>
+                <span className="text-[10px] font-bold text-indigo-700">{orderPlatformStats.mobileAppCount}</span>
+              </div>
+              <div className="text-2xl font-extrabold text-indigo-700 leading-tight">
+                {rangeStatus === 'loading' ? '…' : orderPlatformStats.trackedPlatformCount > 0 ? `${orderPlatformStats.mobileAppPercent}%` : '—'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isTabAllowed('ORDERS')) {
+                  setOrdersPlatformFilter('WEB');
+                  setCurrentPage(1);
+                  setActiveTab('ORDERS');
+                }
+              }}
+              title={`Website orders (${describeRange(dateRange)}): ${orderPlatformStats.websiteCount}/${orderPlatformStats.trackedPlatformCount}`}
+              className="text-left rounded-2xl p-2.5 bg-sky-50/70 hover:bg-sky-100/80 border border-sky-100 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[11px] font-extrabold text-sky-900 flex items-center gap-1">
+                  <Globe className="w-3.5 h-3.5 text-sky-600" />
+                  Website
+                </span>
+                <span className="text-[10px] font-bold text-sky-700">{orderPlatformStats.websiteCount}</span>
+              </div>
+              <div className="text-2xl font-extrabold text-sky-700 leading-tight">
+                {rangeStatus === 'loading' ? '…' : orderPlatformStats.trackedPlatformCount > 0 ? `${orderPlatformStats.websitePercent}%` : '—'}
+              </div>
+            </button>
+          </div>
+
+          <div className="h-2 w-full rounded-full bg-gray-100 overflow-hidden flex">
+            {orderPlatformStats.trackedPlatformCount > 0 && (
+              <>
+                <div
+                  className="bg-indigo-600 h-full transition-all"
+                  style={{ width: `${orderPlatformStats.mobileAppPercent}%` }}
+                />
+                <div
+                  className="bg-sky-500 h-full transition-all"
+                  style={{ width: `${orderPlatformStats.websitePercent}%` }}
+                />
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Device OS Breakdown: iOS + Android (+ Desktop / Other) */}
+        <div
+          onClick={() => {
+            if (isTabAllowed('ORDERS')) {
+              setOrdersPlatformFilter('ALL');
+              setCurrentPage(1);
+              setActiveTab('ORDERS');
+            }
+          }}
+          className={`sm:col-span-1 md:col-span-2 p-5 rounded-3xl border shadow-soft transition-all ${isTabAllowed('ORDERS')
+            ? 'bg-white border-gray-100 hover:border-emerald-300 cursor-pointer'
+            : 'opacity-50 cursor-not-allowed bg-gray-50 border-gray-100'
+            }`}
+        >
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <span className="text-xs font-extrabold text-gray-500 uppercase tracking-wider block">
+                Device OS (iOS &amp; Android) · {describeRange(dateRange)}
+              </span>
+              <span className="text-[11px] font-semibold text-gray-400">
+                {orderPlatformStats.trackedOsCount > 0
+                  ? `iOS + Android combined: ${orderPlatformStats.mobileOsCombinedPercent}% (${orderPlatformStats.mobileOsCombinedCount}/${orderPlatformStats.trackedOsCount})`
+                  : 'Waiting for tracked OS orders in range'}
+              </span>
+            </div>
+            <div className="p-2 rounded-2xl bg-emerald-100 text-emerald-700 shrink-0">
+              <Monitor className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2 mb-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isTabAllowed('ORDERS')) {
+                  setOrdersPlatformFilter('OS_ANDROID');
+                  setCurrentPage(1);
+                  setActiveTab('ORDERS');
+                }
+              }}
+              title={`Android orders (${describeRange(dateRange)}): ${orderPlatformStats.androidCount}/${orderPlatformStats.trackedOsCount}`}
+              className="text-left rounded-2xl p-2.5 bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-100 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[11px] font-extrabold text-emerald-900">Android</span>
+                <span className="text-[10px] font-bold text-emerald-700">{orderPlatformStats.androidCount}</span>
+              </div>
+              <div className="text-2xl font-extrabold text-emerald-700 leading-tight">
+                {rangeStatus === 'loading' ? '…' : orderPlatformStats.trackedOsCount > 0 ? `${orderPlatformStats.androidPercent}%` : '—'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isTabAllowed('ORDERS')) {
+                  setOrdersPlatformFilter('OS_IOS');
+                  setCurrentPage(1);
+                  setActiveTab('ORDERS');
+                }
+              }}
+              title={`iOS orders (${describeRange(dateRange)}): ${orderPlatformStats.iosCount}/${orderPlatformStats.trackedOsCount}`}
+              className="text-left rounded-2xl p-2.5 bg-slate-100/80 hover:bg-slate-200/80 border border-slate-200 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[11px] font-extrabold text-slate-900">iOS</span>
+                <span className="text-[10px] font-bold text-slate-700">{orderPlatformStats.iosCount}</span>
+              </div>
+              <div className="text-2xl font-extrabold text-slate-900 leading-tight">
+                {rangeStatus === 'loading' ? '…' : orderPlatformStats.trackedOsCount > 0 ? `${orderPlatformStats.iosPercent}%` : '—'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (isTabAllowed('ORDERS')) {
+                  setOrdersPlatformFilter('OS_OTHER');
+                  setCurrentPage(1);
+                  setActiveTab('ORDERS');
+                }
+              }}
+              title={`Desktop / Other OS orders (${describeRange(dateRange)}): ${orderPlatformStats.otherOsCount}/${orderPlatformStats.trackedOsCount}`}
+              className="text-left rounded-2xl p-2.5 bg-gray-50 hover:bg-gray-100 border border-gray-200 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-1 mb-0.5">
+                <span className="text-[11px] font-extrabold text-gray-700 truncate">Desktop</span>
+                <span className="text-[10px] font-bold text-gray-500">{orderPlatformStats.otherOsCount}</span>
+              </div>
+              <div className="text-2xl font-extrabold text-gray-700 leading-tight">
+                {rangeStatus === 'loading' ? '…' : orderPlatformStats.trackedOsCount > 0 ? `${orderPlatformStats.otherOsPercent}%` : '—'}
+              </div>
+            </button>
+          </div>
+
+          <div className="h-2 w-full rounded-full bg-gray-100 overflow-hidden flex">
+            {orderPlatformStats.trackedOsCount > 0 && (
+              <>
+                <div
+                  className="bg-emerald-500 h-full transition-all"
+                  style={{ width: `${orderPlatformStats.androidPercent}%` }}
+                />
+                <div
+                  className="bg-slate-800 h-full transition-all"
+                  style={{ width: `${orderPlatformStats.iosPercent}%` }}
+                />
+                <div
+                  className="bg-gray-400 h-full transition-all"
+                  style={{ width: `${orderPlatformStats.otherOsPercent}%` }}
+                />
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -3758,25 +4000,46 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Helper Filter (for Orders tab) */}
             {activeTab === 'ORDERS' && (
-              <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-600">
-                <Bike className="w-4 h-4 text-purple-600 shrink-0" />
-                <select
-                  value={ordersHelperFilter}
-                  onChange={(e) => {
-                    setOrdersHelperFilter(e.target.value);
-                    setCurrentPage(1);
-                  }}
-                  className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-600 max-w-[200px]"
-                >
-                  <option value="ALL">All {helperPlural}</option>
-                  <option value="UNASSIGNED">Unassigned Only</option>
-                  {helperOptions.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.name} {h.phone && h.phone !== 'N/A' ? `(${h.phone})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <>
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-600">
+                  <Bike className="w-4 h-4 text-purple-600 shrink-0" />
+                  <select
+                    value={ordersHelperFilter}
+                    onChange={(e) => {
+                      setOrdersHelperFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-600 max-w-[200px]"
+                  >
+                    <option value="ALL">All {helperPlural}</option>
+                    <option value="UNASSIGNED">Unassigned Only</option>
+                    {helperOptions.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.name} {h.phone && h.phone !== 'N/A' ? `(${h.phone})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center space-x-1.5 text-xs font-bold text-gray-600">
+                  <Smartphone className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <select
+                    value={ordersPlatformFilter}
+                    onChange={(e) => {
+                      setOrdersPlatformFilter(e.target.value as any);
+                      setCurrentPage(1);
+                    }}
+                    className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs font-bold text-gray-800 focus:outline-none focus:border-purple-600"
+                  >
+                    <option value="ALL">All Platforms &amp; OS</option>
+                    <option value="MOBILE_APP">Mobile App Only</option>
+                    <option value="WEB">Website Only</option>
+                    <option value="OS_ANDROID">Android OS Only</option>
+                    <option value="OS_IOS">iOS Only</option>
+                    <option value="OS_OTHER">Desktop / Other OS</option>
+                  </select>
+                </div>
+              </>
             )}
 
             {activeTab === 'USERS_LIST' && (
@@ -3944,12 +4207,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {pc.items.map((ord) => (
                             <tr key={ord.id} className="hover:bg-gray-50/80 transition-colors">
                               <td className="py-3.5 px-5 font-bold text-gray-900">
-                                <button
-                                  onClick={() => setSelectedOrderId(ord.id)}
-                                  className="text-purple-900 hover:text-purple-950 hover:underline font-extrabold"
-                                >
-                                  #{ord.id}
-                                </button>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <button
+                                    onClick={() => setSelectedOrderId(ord.id)}
+                                    className="text-purple-900 hover:text-purple-950 hover:underline font-extrabold"
+                                  >
+                                    #{ord.id}
+                                  </button>
+                                  <OrderSourceBadge order={ord} compact />
+                                </div>
                               </td>
                               <td className="py-3.5 px-5 uppercase font-bold text-red-800">
                                 {ord.cancellationRequest?.requestedBy || (ord.status === 'CANCELED' ? 'customer' : 'N/A')}
@@ -4025,7 +4291,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             <tr key={ord.id} className="hover:bg-gray-50/80 transition-colors">
                               <td className="py-3.5 px-5 font-bold text-gray-900">#{ord.id}</td>
                               <td className="py-3.5 px-5">
-                                <div className="font-extrabold text-gray-900">{ord.customerName}</div>
+                                <div className="font-extrabold text-gray-900 flex items-center gap-1.5 flex-wrap">
+                                  <span>{ord.customerName}</span>
+                                  <OrderSourceBadge order={ord} compact />
+                                </div>
                                 <div className="text-[11px] text-purple-950 font-bold">{helperLabel}: {ord.helperName}</div>
                               </td>
                               <td className="py-3.5 px-5">
@@ -4111,6 +4380,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     })()}
                                   </div>
                                   <div className="text-[11px] text-gray-400">{ord.customerPhone}</div>
+                                  <div className="mt-1">
+                                    <OrderSourceBadge order={ord} compact />
+                                  </div>
                                 </td>
                                 <td className="py-3.5 px-5">
                                   <div className="font-bold text-gray-900 max-w-xs truncate">{ord.service || ord.title || ord.items?.[0]?.name || 'Order'}</div>
@@ -4200,7 +4472,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   </button>
                                 </td>
                                 <td className="py-3.5 px-5">
-                                  <div className="font-extrabold text-gray-900">{ord.customerName}</div>
+                                  <div className="font-extrabold text-gray-900 flex items-center gap-1.5 flex-wrap">
+                                    <span>{ord.customerName}</span>
+                                    <OrderSourceBadge order={ord} compact />
+                                  </div>
                                   <div className="text-[11px] text-purple-950 font-bold">
                                     Helper: {ord.helperName || 'Not Assigned'}
                                   </div>
@@ -4808,7 +5083,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             {/* Sub-Filters and Date Search Controls */}
-            <div className="p-4 bg-gray-50/50 border-b border-gray-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-4 bg-gray-50/50 border-b border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
                 <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Status Filter</label>
                 <select
@@ -4848,6 +5123,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       {h.name} {h.phone && h.phone !== 'N/A' ? `(${h.phone})` : ''}
                     </option>
                   ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-bold text-gray-500 uppercase block mb-1">Platform / OS</label>
+                <select
+                  value={ordersPlatformFilter}
+                  onChange={(e) => {
+                    setOrdersPlatformFilter(e.target.value as any);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full p-2 bg-white border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:border-purple-600"
+                >
+                  <option value="ALL">All Platforms &amp; OS</option>
+                  <option value="MOBILE_APP">Mobile App Only</option>
+                  <option value="WEB">Website Only</option>
+                  <option value="OS_ANDROID">Android OS Only</option>
+                  <option value="OS_IOS">iOS Only</option>
+                  <option value="OS_OTHER">Desktop / Other OS</option>
                 </select>
               </div>
 
@@ -4941,6 +5235,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             })()}
                           </div>
                           <div className="text-[11px] text-gray-400 font-medium">{ord.customerPhone}</div>
+                          <div className="mt-1">
+                            <OrderSourceBadge order={ord} />
+                          </div>
                         </td>
                         <td className="py-4 px-5">
                           {(ord.service || ord.title) && (

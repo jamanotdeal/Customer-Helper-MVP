@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { Shop, OrderItem } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
+import { triggerCustomModal } from '@/components/CustomModalInjector';
 
 export const CART_STORAGE_KEY = 'jamanot_customer_cart_data';
 
@@ -185,6 +186,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return [...prev, item];
     });
+    triggerCustomModal('ADD_TO_CART');
   }, []);
 
   const addCustomItems = useCallback((items: OrderItem[], shop?: Shop) => {
@@ -192,6 +194,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCartShop((prev) => prev || shop);
     }
     setCartItems((prev) => [...prev, ...items]);
+    if (items.length > 0) {
+      triggerCustomModal('ADD_TO_CART');
+    }
   }, []);
 
   const addCustomItem = useCallback((item: OrderItem, shop?: Shop) => {
@@ -249,6 +254,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setHighlightCustomItem(Boolean(highlightCustom));
     setCustomItemInitialText(initialCustomText);
     setIsCartDrawerOpen(true);
+    triggerCustomModal('CART_OPEN');
   }, []);
 
   const closeCartDrawer = useCallback(() => {

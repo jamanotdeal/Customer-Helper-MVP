@@ -6,6 +6,7 @@ import { Clock, ChevronDown, Check } from 'lucide-react';
 interface TimePickerInputProps {
   value: string; // 24-hr HH:mm format e.g. "08:00", "22:30"
   onChange: (newValue: string) => void;
+  onClear?: () => void;
   label?: string;
   placeholder?: string;
   align?: 'left' | 'right';
@@ -65,6 +66,7 @@ export function formatDisplayTime(timeStr: string): string {
 export const TimePickerInput: React.FC<TimePickerInputProps> = ({
   value,
   onChange,
+  onClear,
   label,
   placeholder = 'Select Time',
   align = 'left',
@@ -139,13 +141,25 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
 
   const hoursList = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
   const minutesList = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55];
+  const allMinutesList = Array.from({ length: 60 }, (_, idx) => idx);
 
   const current24 = format24HourTime(selectedHour, selectedMinute, selectedAmPm);
 
   return (
     <div className={`w-full relative ${isOpen ? 'z-40' : 'z-10'}`} ref={containerRef}>
       {label && (
-        <label className="text-xs font-bold text-gray-700 block mb-1.5">{label}</label>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-xs font-bold text-gray-700 block">{label}</label>
+          {value && onClear && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="text-[10px] font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
       )}
 
       {/* Trigger Input Button (Click to Open Dropdown, No typing required) */}
@@ -234,7 +248,7 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
                 onChange={(e) => handleMinuteChange(Number(e.target.value))}
                 className="w-full p-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-black text-gray-900 focus:outline-none focus:border-purple-600 cursor-pointer"
               >
-                {minutesList.map((m) => (
+                {allMinutesList.map((m) => (
                   <option key={m} value={m}>
                     :{String(m).padStart(2, '0')}
                   </option>
@@ -336,7 +350,12 @@ export const TimePickerInput: React.FC<TimePickerInputProps> = ({
           {/* Close / Done Action Button */}
           <button
             type="button"
-            onClick={() => setIsOpen(false)}
+            onClick={() => {
+              if (!value || value !== current24) {
+                onChange(current24);
+              }
+              setIsOpen(false);
+            }}
             className="w-full py-2.5 rounded-xl bg-purple-900 hover:bg-purple-950 text-white font-extrabold text-xs shadow-md transition-all flex items-center justify-center space-x-1.5 mt-2"
           >
             <Check className="w-4 h-4" />

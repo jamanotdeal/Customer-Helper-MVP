@@ -23,6 +23,7 @@ import {
 } from '@/lib/storage';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
 import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
+import { triggerCustomModal } from './CustomModalInjector';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface CustomRequestModalProps {
@@ -460,6 +461,7 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
         ],
       };
       await fallbackStore.addOrder(newOrder);
+      triggerCustomModal('REQUEST_SUBMIT');
 
       // Save phone and delivery address to persistence
       if (altPhone.trim()) {

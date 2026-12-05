@@ -17,6 +17,7 @@ import { requestNativePushPermission } from '@/lib/native';
 import { BlockedUserModal } from './BlockedUserModal';
 import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
 import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
+import { triggerCustomModal } from './CustomModalInjector';
 import { formatHelperText } from '@/lib/helperLabel';
 
 interface RequestComposerProps {
@@ -673,6 +674,7 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
       };
       // Save to server first (awaited — order must be confirmed on Firestore before proceeding)
       await fallbackStore.addOrder(newOrder);
+      triggerCustomModal('REQUEST_SUBMIT');
 
       // Reset form fields
       setDescription('');

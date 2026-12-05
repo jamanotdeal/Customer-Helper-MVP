@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { TimePickerInput } from './TimePickerInput';
+import { parseModalTimeToMinutes } from '@/lib/customModalUtils';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 
 interface AdminCustomModalFormModalProps {
@@ -59,18 +60,27 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
   );
 
   // 4. Audience Selection (Two-tier: Platform first, then audience list)
+  const rawAudienceUpper = (modalToEdit?.targetAudience || 'ALL').toUpperCase();
   const initialPlatform: ModalTargetPlatform =
     modalToEdit?.targetPlatform ||
-    (modalToEdit?.targetAudience === 'WEBSITE_USERS'
+    (rawAudienceUpper === 'WEBSITE_USERS' || rawAudienceUpper === 'WEBSITE'
       ? 'WEB'
-      : modalToEdit?.targetAudience === 'MOBILE_APP_USERS'
+      : rawAudienceUpper === 'MOBILE_APP_USERS' || rawAudienceUpper === 'MOBILE_APP'
       ? 'MOBILE_APP'
       : 'ALL');
 
+  const initialAudience: ModalTargetAudience = (() => {
+    if (rawAudienceUpper === 'CUSTOMER') return 'CUSTOMERS';
+    if (rawAudienceUpper === 'HELPER') return 'HELPERS';
+    if (rawAudienceUpper === 'DEDICATED_HELPER') return 'DEDICATED_HELPERS';
+    if (rawAudienceUpper === 'WEBSITE_USERS' || rawAudienceUpper === 'MOBILE_APP_USERS' || rawAudienceUpper === 'WEBSITE' || rawAudienceUpper === 'MOBILE_APP') {
+      return 'ALL';
+    }
+    return (modalToEdit?.targetAudience || 'ALL') as ModalTargetAudience;
+  })();
+
   const [targetPlatform, setTargetPlatform] = useState<ModalTargetPlatform>(initialPlatform);
-  const [targetAudience, setTargetAudience] = useState<ModalTargetAudience>(
-    modalToEdit?.targetAudience || 'ALL'
-  );
+  const [targetAudience, setTargetAudience] = useState<ModalTargetAudience>(initialAudience);
 
   // 5. Showing Date & Time and Closing Date & Time
   const [startDate, setStartDate] = useState<string>(modalToEdit?.startDate || '');
@@ -83,18 +93,26 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
   );
 
   // 6. Trigger Event, Display Frequency, Repeated Activity
-  const [triggerEvent, setTriggerEvent] = useState<ModalTriggerEvent>(
-    modalToEdit?.triggerEvent || 'FIRST_VISIT'
+  const initialTrigger = ((modalToEdit?.triggerEvent || 'FIRST_VISIT').toUpperCase()) as ModalTriggerEvent;
+  const rawFreqUpper = (modalToEdit?.displayFrequency || 'ONCE_PER_SESSION').toUpperCase();
+  const initialRepeatedDaily = Boolean(
+    modalToEdit?.repeatedDaily || rawFreqUpper === 'DAILY'
   );
-  const [displayFrequency, setDisplayFrequency] = useState<ModalDisplayFrequency>(
-    modalToEdit?.displayFrequency || 'ONCE_PER_SESSION'
-  );
-  const [repeatedDaily, setRepeatedDaily] = useState<boolean>(
-    modalToEdit?.repeatedDaily || modalToEdit?.displayFrequency === 'DAILY' || false
-  );
+  const initialFrequency: ModalDisplayFrequency =
+    rawFreqUpper === 'DAILY'
+      ? 'ONCE_PER_SESSION'
+      : rawFreqUpper === 'EVERY_TIME'
+      ? 'ALWAYS'
+      : (rawFreqUpper as ModalDisplayFrequency);
+
+  const [triggerEvent, setTriggerEvent] = useState<ModalTriggerEvent>(initialTrigger);
+  const [displayFrequency, setDisplayFrequency] = useState<ModalDisplayFrequency>(initialFrequency);
+  const [repeatedDaily, setRepeatedDaily] = useState<boolean>(initialRepeatedDaily);
 
   // 7. Active Status
-  const [isEnabled, setIsEnabled] = useState<boolean>(modalToEdit?.isEnabled !== false);
+  const [isEnabled, setIsEnabled] = useState<boolean>(
+    modalToEdit?.isEnabled !== undefined ? modalToEdit.isEnabled : modalToEdit?.enabled !== false
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -146,6 +164,20 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
     if (!imageUrl.trim()) {
       setError('অনুগ্রহ করে কাস্টম মোডালের জন্য একটি ছবি আপলোড করুন।');
       return;
+    }
+
+    if (startDate && endDate && startDate > endDate) {
+      setError('Closing Date অবশ্যই Showing Date এর সমান বা পরের তারিখ হতে হবে।');
+      return;
+    }
+
+    if (!repeatedDaily && startDate && endDate && startDate === endDate && startTime && endTime) {
+      const startMin = parseModalTimeToMinutes(startTime);
+      const endMin = parseModalTimeToMinutes(endTime);
+      if (startMin !== null && endMin !== null && startMin > endMin) {
+        setError('একই তারিখে Closing Time অবশ্যই Showing Time এর পরের সময় হতে হবে (অথবা Repeated Activity চালু করুন)।');
+        return;
+      }
     }
 
     try {
@@ -478,7 +510,18 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
                   🟢 Showing Schedule (প্রদর্শন শুরু)
                 </span>
                 <div>
-                  <label className="text-[10px] font-bold text-gray-500 block mb-0.5">Showing Date (শুরুর তারিখ)</label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] font-bold text-gray-500 block">Showing Date (শুরুর তারিখ)</label>
+                    {startDate && (
+                      <button
+                        type="button"
+                        onClick={() => setStartDate('')}
+                        className="text-[10px] font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="date"
                     value={startDate}
@@ -491,6 +534,7 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
                     label="Showing Time (শুরুর সময়)"
                     value={startTime}
                     onChange={(val) => setStartTime(val)}
+                    onClear={() => setStartTime('')}
                     placeholder="যেমন: 09:00 AM"
                   />
                 </div>
@@ -502,7 +546,18 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
                   🔴 Closing Schedule (প্রদর্শন শেষ/বন্ধ)
                 </span>
                 <div>
-                  <label className="text-[10px] font-bold text-gray-500 block mb-0.5">Closing Date (শেষের তারিখ)</label>
+                  <div className="flex items-center justify-between mb-0.5">
+                    <label className="text-[10px] font-bold text-gray-500 block">Closing Date (শেষের তারিখ)</label>
+                    {endDate && (
+                      <button
+                        type="button"
+                        onClick={() => setEndDate('')}
+                        className="text-[10px] font-bold text-rose-600 hover:text-rose-700 cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="date"
                     value={endDate}
@@ -515,6 +570,7 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
                     label="Closing Time (শেষের সময়)"
                     value={endTime}
                     onChange={(val) => setEndTime(val)}
+                    onClear={() => setEndTime('')}
                     placeholder="যেমন: 11:59 PM"
                   />
                 </div>
@@ -582,7 +638,13 @@ export const AdminCustomModalFormModal: React.FC<AdminCustomModalFormModalProps>
                 <input
                   type="checkbox"
                   checked={repeatedDaily}
-                  onChange={(e) => setRepeatedDaily(e.target.checked)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    setRepeatedDaily(checked);
+                    if (!checked && (displayFrequency === 'DAILY' || displayFrequency === 'daily')) {
+                      setDisplayFrequency('ONCE_PER_SESSION');
+                    }
+                  }}
                   className="w-4 h-4 text-purple-700 rounded focus:ring-purple-500"
                 />
                 <Repeat className="w-4 h-4 text-purple-600" />
