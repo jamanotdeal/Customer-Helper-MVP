@@ -15,7 +15,7 @@ import { MapPickerModal } from './MapPickerModal';
 import { HelperOrderMapModal } from './HelperOrderMapModal';
 import { HelperRetailerMapModal } from './HelperRetailerMapModal';
 import { HelperRetailerDetailsModal } from './HelperRetailerDetailsModal';
-import { formatItemQuantityUnit, calculateOrderProductCost } from '@/lib/itemUtils';
+import { formatItemQuantityUnit, calculateOrderProductCost, getItemQuantityNum, findParentOrderItemMatch } from '@/lib/itemUtils';
 import { EditOrderDetailsModal } from './EditOrderDetailsModal';
 import { getOrderStoreInfo } from '@/utils/orderUtils';
 import { triggerCustomModal } from './CustomModalInjector';
@@ -369,7 +369,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
   // Store price confirm modal state (for store-connected items — no retailer selection needed)
   const [storePriceModalShopId, setStorePriceModalShopId] = useState<string | null>(null);
-  const [storePriceItems, setStorePriceItems] = useState<{ id: string; originalId: string; name: string; qty?: string | number; price: string; photoUrl?: string }[]>([]);
+  const [storePriceItems, setStorePriceItems] = useState<{ id: string; originalId: string; name: string; qty?: string | number; unit?: string; quantity?: number; price: string; photoUrl?: string }[]>([]);
   const [isSubmittingStorePrice, setIsSubmittingStorePrice] = useState(false);
 
   // Store info drawer
@@ -511,6 +511,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     name: string;
     qty?: string | number;
     unit?: string;
+    quantity?: number;
     price?: string;
     isChecked: boolean;
     isNote: boolean;
@@ -829,7 +830,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
               const updatedIWP = so.itemsWithPrice.filter(
                 (ip) => ip.itemId !== itemId && ip.originalId !== itemId && normalizeItemName(ip.name) !== targetNorm
               );
-              const newSOPrice = updatedIWP.reduce((sum, ip) => sum + (Number(ip.price) || 0), 0);
+              const newSOPrice = updatedIWP.reduce((sum, ip) => sum + (Number(ip.price) || 0) * getItemQuantityNum({ unit: ip.unit, qty: ip.unit }), 0);
               await fallbackStore.updateShopOrder(
                 so.id,
                 (prev) => ({
@@ -870,7 +871,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             if (updatedIWP.length === 0) {
               await fallbackStore.deleteShopOrder(so.id);
             } else {
-              const newPrice = updatedIWP.reduce((sum, ip) => sum + (Number(ip.price) || 0), 0);
+              const newPrice = updatedIWP.reduce((sum, ip) => sum + (Number(ip.price) || 0) * getItemQuantityNum({ unit: ip.unit, qty: ip.unit }), 0);
               await fallbackStore.updateShopOrder(
                 so.id,
                 (prev) => ({
@@ -1075,6 +1076,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         originalId: it.id,
         name: it.name,
         qty: it.qty,
+        unit: it.unit,
+        quantity: it.quantity,
         price: '',
         isChecked: true,
         isNote: false,
@@ -1114,6 +1117,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         name: it.name,
         qty: it.qty,
         unit: it.unit,
+        quantity: it.quantity,
         price: it.price ? String(it.price) : '',
         isChecked: true,
         isNote: false,
@@ -1229,18 +1233,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     return undefined;
   };
 
-  const getItemQuantityNum = (item: { qty?: string | number; quantity?: number }): number => {
-    if (typeof item.quantity === 'number' && item.quantity > 0) return item.quantity;
-    if (typeof item.qty === 'number' && item.qty > 0) return item.qty;
-    if (typeof item.qty === 'string') {
-      const bengaliNormalized = item.qty.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
-      const parsed = parseFloat(bengaliNormalized);
-      if (!isNaN(parsed) && parsed > 0) return parsed;
-    }
-    return 1;
-  };
-
-  const getItemQtyDisplay = (item: { qty?: string | number; quantity?: number }): string => {
+  const getItemQtyDisplay = (item: { qty?: string | number; quantity?: number; unit?: string }): string => {
     const num = getItemQuantityNum(item);
     if (num > 1) {
       return ` ×${num}`;
@@ -1353,6 +1346,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         name: i.name,
         qty: i.qty,
         unit: (i as any).unit,
+        quantity: i.quantity,
         price: '',
         isChecked: true,
         isNote: false,
@@ -1385,6 +1379,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         name: i.name,
         qty: i.qty,
         unit: (i as any).unit,
+        quantity: i.quantity,
         price: '',
         isChecked: false,
         isNote: false,
@@ -1427,6 +1422,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
             name: it.name,
             qty: it.qty,
             unit: it.unit,
+            quantity: it.quantity,
             price: it.price ? String(it.price) : '',
             isChecked: true,
             isNote: false,
@@ -1580,15 +1576,27 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   const openViewRequestDetails = (so: ShopOrder, targetItem?: { id: string; name: string }) => {
     let items: SelectedItemEntry[] = [];
     if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-      items = so.itemsWithPrice.map((it, idx) => ({
-        id: it.itemId || `vri-${idx}`,
-        originalId: it.originalId || it.itemId || `vri-${idx}`,
-        name: it.name,
-        qty: it.unit,
-        price: it.price !== undefined ? String(it.price) : '',
-        isChecked: true,
-        isNote: false,
-      }));
+      items = so.itemsWithPrice.map((it, idx) => {
+        const parentMatch = findParentOrderItemMatch(it, order);
+        const soQty = getItemQuantityNum({ unit: it.unit, qty: it.unit });
+        const parentQty = parentMatch ? getItemQuantityNum(parentMatch) : undefined;
+        const effectiveQty = parentQty !== undefined && parentQty > soQty ? parentQty : soQty;
+        const formattedUnit =
+          parentQty !== undefined && parentQty > soQty
+            ? formatItemQuantityUnit(effectiveQty, parentMatch?.unit || it.unit, parentMatch?.qty)
+            : it.unit;
+        return {
+          id: it.itemId || `vri-${idx}`,
+          originalId: it.originalId || it.itemId || `vri-${idx}`,
+          name: it.name,
+          qty: formattedUnit,
+          unit: formattedUnit,
+          quantity: effectiveQty > 1 ? effectiveQty : undefined,
+          price: it.price !== undefined ? String(it.price) : '',
+          isChecked: true,
+          isNote: false,
+        };
+      });
     } else {
       const rawLines = (so.requestText || '').split(/\r?\n/).filter((l) => !l.startsWith('নোট:'));
       const allParts: string[] = [];
@@ -1640,7 +1648,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       );
       const total = next
         .filter((i) => i.isChecked)
-        .reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0), 0);
+        .reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0) * getItemQuantityNum(i), 0);
       setViewRequestDetails((so) => (so ? { ...so, price: total } : null));
       return next;
     });
@@ -1653,7 +1661,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       );
       const total = next
         .filter((i) => i.isChecked)
-        .reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0), 0);
+        .reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0) * getItemQuantityNum(i), 0);
       setViewRequestDetails((so) => (so ? { ...so, price: total } : null));
       return next;
     });
@@ -7167,7 +7175,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                             return !isMatch;
                           });
                           const remainingText = remainingItems.map((i) => i.name).join(', ');
-                          const remainingTotal = remainingItems.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
+                          const remainingTotal = remainingItems.reduce((sum, i) => sum + (Number(i.price) || 0) * getItemQuantityNum({ unit: i.unit, qty: i.unit }), 0);
 
                           await fallbackStore.updateShopOrder(
                             viewRequestDetails.id,
@@ -7276,7 +7284,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                         .join(', ');
 
                       const calculatedTotal = checkedItems.reduce(
-                        (sum, i) => sum + (parseFloat(i.price || '0') || 0),
+                        (sum, i) => sum + (parseFloat(i.price || '0') || 0) * getItemQuantityNum(i),
                         0
                       );
 
@@ -7297,7 +7305,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                             return isMatch ? { ...orig, price: editedPrice } : orig;
                           });
                           finalItemsListText = updatedItemsWithPrice.map((i) => i.name).join(', ');
-                          finalTotal = updatedItemsWithPrice.reduce((sum, i) => sum + (Number(i.price) || 0), 0);
+                          finalTotal = updatedItemsWithPrice.reduce((sum, i) => sum + (Number(i.price) || 0) * getItemQuantityNum({ unit: i.unit, qty: i.unit }), 0);
                         } else {
                           updatedItemsWithPrice = checkedItems.map((i) => ({
                             name: i.name,
@@ -7591,7 +7599,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       {storePriceModalShopId !== null && storePriceItems.length > 0 && (() => {
         const shop = fallbackStore.shops.get(storePriceModalShopId);
         const shopName = shop?.name || (order.items || []).find(it => it.storeId === storePriceModalShopId)?.storeName || storePriceModalShopId;
-        const totalStoreCost = storePriceItems.reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0), 0);
+        const totalStoreCost = storePriceItems.reduce((sum, i) => sum + (parseFloat(i.price || '0') || 0) * getItemQuantityNum(i), 0);
         return (
           <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="w-full max-w-sm bg-white rounded-3xl p-5 shadow-2xl space-y-4 relative max-h-[90vh] overflow-y-auto">

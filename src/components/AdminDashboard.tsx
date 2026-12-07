@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Order, HelperApplication, StoreApplication, WithdrawalRequest, PricingSettings, UserProfile, Shop, OrderFeedback, AdminCustomModalConfig, FeeSuggestion, AllowedAreaPolygon, AppNotification, RewardClaim } from '@/types';
 import { fallbackStore, db, versionOf } from '@/lib/firebase';
 import { computeShopMetrics, createUserOrderStats, sortByDate } from '@/lib/adminMetrics';
+import { getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import type { ShopMetrics } from '@/lib/adminMetrics';
 import { computeOrderPlatformStats } from '@/lib/clientPlatform';
 import { collection, query, where, orderBy, limit, sum } from 'firebase/firestore';
@@ -5754,7 +5755,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <td className="py-4 px-5 font-black text-xs">
                             {so.price !== undefined && so.price !== null ? (
                               <span className="text-emerald-700 text-sm font-mono font-black">
-                                ৳{so.price}
+                                ৳{getShopOrderEffectivePrice(so, parentOrder)}
                               </span>
                             ) : (
                               <span className="text-amber-600 text-[10px] font-bold bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
@@ -8578,8 +8579,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {matchesSettingsSearch('pwa_prompt') && (
             <SettingsAccordionSection
               id="pwa_prompt"
-              title="PWA App Installation Prompt Controls (ইনস্টল পপআপ নিয়ন্ত্রণ)"
-              subtitle="অর্ডার সফল হলে গ্রাহককে PWA অ্যাপ ইনস্টল পপআপ দেখানোর সিদ্ধান্ত ও টেক্সট কাস্টমাইজ"
+              title="Android App Install Popup Controls (ইনস্টল পপআপ নিয়ন্ত্রণ)"
+              subtitle="ওয়েবসাইটে Android ব্যবহারকারীদের রিলোড প্রতি অ্যাপ ইনস্টল পপআপ দেখানো ও টেক্সট কাস্টমাইজ (অ্যাপ বা iOS-এ দেখানো হবে না)"
               icon={Download}
               colorScheme="indigo"
               isOpen={isSettingsSectionOpen('pwa_prompt')}
@@ -8605,7 +8606,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="w-4 h-4 text-indigo-600 rounded focus:ring-indigo-500 border-gray-300 cursor-pointer"
                 />
                 <label htmlFor="pwaInstallPromptEnabled" className="text-xs font-bold text-gray-900 cursor-pointer">
-                  অর্ডার সফল হলে গ্রাহককে PWA অ্যাপ ইনস্টল পপআপ (Popup) দেখান (Enable Install Prompt)
+                  Android ওয়েবসাইট ভিজিটরদের প্রতি রিলোডে অ্যাপ ইনস্টল পপআপ (Popup) দেখান (Enable Android Install Popup)
                 </label>
               </div>
 

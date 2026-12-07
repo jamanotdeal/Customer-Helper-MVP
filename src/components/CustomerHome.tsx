@@ -257,7 +257,7 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
   }
 
   return (
-    <div className="space-y-4 pb-28 relative overflow-x-hidden max-w-full">
+    <div className="space-y-3.5 pb-28 relative overflow-x-hidden max-w-full">
       {/* ── 0. Out of Service Hours Admin Message Banner (Right Before Slide) ── */}
       {isMounted && !timingStatus.isOpen && (
         <div className="p-3.5 sm:p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-2 border-amber-400/80 shadow-md shadow-amber-500/10 backdrop-blur-md animate-in fade-in slide-in-from-top-2 duration-300">

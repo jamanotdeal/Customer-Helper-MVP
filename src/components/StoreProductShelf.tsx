@@ -56,9 +56,9 @@ export const StoreProductShelf: React.FC<StoreProductShelfProps> = ({
     return () => unsub();
   }, []);
 
-  // Filtered products
+  // Filtered products — stockout items are always ordered at the very bottom
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    const matched = products.filter((p) => {
       if (selectedShopFilter !== 'ALL' && p.storeId !== selectedShopFilter) {
         return false;
       }
@@ -72,6 +72,9 @@ export const StoreProductShelf: React.FC<StoreProductShelfProps> = ({
       }
       return true;
     });
+    const inStock = matched.filter((p) => Boolean(p.inStock));
+    const outOfStock = matched.filter((p) => !p.inStock);
+    return [...inStock, ...outOfStock];
   }, [products, selectedShopFilter, searchQuery]);
 
   // Check if an item is already in selectedItems

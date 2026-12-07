@@ -2,17 +2,18 @@
 
 import React, { useEffect, useState } from 'react';
 import { fallbackStore } from '@/lib/firebase';
+import { PricingSettings } from '@/types';
+import { detectClientOrderContext } from '@/lib/clientPlatform';
+import { isNativeApp } from '@/lib/native';
 import {
-  Download,
   X,
   Sparkles,
   Smartphone,
   ExternalLink,
-  Copy,
-  Check,
-  Share2,
-  PlusSquare,
-  Compass,
+  Zap,
+  Bell,
+  MapPin,
+  CheckCircle2,
 } from 'lucide-react';
 import Image from 'next/image';
 
@@ -24,11 +25,9 @@ if (typeof window !== 'undefined') {
     e.preventDefault();
     globalDeferredPrompt = e;
     window.dispatchEvent(new CustomEvent('pwa-install-available'));
-    console.log('[PWA] beforeinstallprompt event captured and ready for 1-click trigger.');
   });
 
   window.addEventListener('appinstalled', () => {
-    console.log('[PWA] App successfully installed by user.');
     globalDeferredPrompt = null;
     try {
       localStorage.setItem('jamanot_pwa_installed', 'true');
@@ -36,8 +35,6 @@ if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('pwa-installed-success'));
   });
 }
-
-import { isNativeApp } from '@/lib/native';
 
 // Check if currently running inside native Play Store app / TWA / Cordova / Capacitor
 export const isNativeAndroidApp = (): boolean => {
@@ -52,8 +49,12 @@ export const isNativeAndroidApp = (): boolean => {
     !!(window as any).Cordova ||
     !!(window as any).AndroidInterface ||
     (window as any).isNativeApp === true ||
-    (window as any).isApp === true;
-  const isAppUserAgent = /AndroidApp|JamanotApp/i.test(navigator.userAgent || '');
+    (window as any).isApp === true ||
+    (typeof document !== 'undefined' && document.documentElement.classList.contains('capacitor')) ||
+    window.location.protocol === 'capacitor:' ||
+    window.location.protocol === 'ionic:' ||
+    (window.location.hostname === 'localhost' && !window.location.port);
+  const isAppUserAgent = /Capacitor|AndroidApp|JamanotApp/i.test(navigator.userAgent || '');
 
   return Boolean(isTwaOrAndroidApp || isCapacitorOrCordova || isAppUserAgent);
 };
@@ -170,507 +171,222 @@ export const isInAppBrowser = (): boolean => {
 };
 
 export const PwaSmartPrompt: React.FC = () => {
-  const [isStandalone, setIsStandalone] = useState<boolean>(false);
-  const [isNativeApp, setIsNativeApp] = useState<boolean>(false);
-  const [isPlayAppInstalled, setIsPlayAppInstalled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return localStorage.getItem('jamanot_play_app_installed') === 'true';
-  });
-  const [isSupported, setIsSupported] = useState<boolean>(false);
-  const [isInstalledPreviously, setIsInstalledPreviously] = useState<boolean>(false);
-  const [isInApp, setIsInApp] = useState<boolean>(false);
-  const [isIos, setIsIos] = useState<boolean>(false);
-  const [isAndroid, setIsAndroid] = useState<boolean>(false);
-  const [hasPrompt, setHasPrompt] = useState<boolean>(false);
+  const [isEligibleAndroidWeb, setIsEligibleAndroidWeb] = useState<boolean>(false);
+  const [pricingSettings, setPricingSettings] = useState<PricingSettings>(
+    () => fallbackStore.pricingSettings
+  );
   const [showPromptModal, setShowPromptModal] = useState<boolean>(false);
-  const [showIosGuideModal, setShowIosGuideModal] = useState<boolean>(false);
-  const [showInAppGuideModal, setShowInAppGuideModal] = useState<boolean>(false);
-  const [showFallbackGuideModal, setShowFallbackGuideModal] = useState<boolean>(false);
-  const [copiedLink, setCopiedLink] = useState<boolean>(false);
-  const [isInstalling, setIsInstalling] = useState<boolean>(false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const android = isAndroidDevice();
-    setIsAndroid(android);
+    // Live-sync admin settings so turning the option on/off applies immediately
+    setPricingSettings({ ...fallbackStore.pricingSettings });
+    const unsub = fallbackStore.subscribe(() => {
+      setPricingSettings({ ...fallbackStore.pricingSettings });
+    });
 
-    const supported = isPwaSupported() || android;
-    setIsSupported(supported);
+    // Show ONLY for users on the website (not inside native/TWA/installed app) AND on an Android device (never iOS, never Desktop)
+    const clientCtx = detectClientOrderContext();
+    const isAndroid = isAndroidDevice() && !isIosDevice() && clientCtx.clientOs === 'android';
+    const isInsideApp =
+      isNativeAndroidApp() ||
+      isPwaInstalled() ||
+      clientCtx.orderPlatform === 'MOBILE_APP';
 
-    const nativeApp = isNativeAndroidApp();
-    setIsNativeApp(nativeApp);
-
-    const standalone = isPwaInstalled();
-    setIsStandalone(standalone);
-
-    const prevInstalled = localStorage.getItem('jamanot_pwa_installed') === 'true';
-    setIsInstalledPreviously(prevInstalled);
-
-    // If currently running inside native Play Store app, do not show any install/open prompt
-    if (nativeApp) {
-      return;
+    if (!isAndroid || isInsideApp) {
+      setIsEligibleAndroidWeb(false);
+      return () => unsub();
     }
 
-    // Check if Play Store app is installed on Android device
-    if (android && 'getInstalledRelatedApps' in navigator) {
-      (navigator as any)
-        .getInstalledRelatedApps()
-        .then((relatedApps: any[]) => {
-          if (relatedApps && relatedApps.length > 0) {
-            const hasPlayApp = relatedApps.some(
-              (app: any) =>
-                app.id === 'com.jamanot.app' ||
-                app.platform === 'play' ||
-                app.url?.includes('com.jamanot.app')
-            );
-            if (hasPlayApp) {
-              setIsPlayAppInstalled(true);
-              try {
-                localStorage.setItem('jamanot_play_app_installed', 'true');
-              } catch (_) {}
-            }
-          }
-        })
-        .catch(() => {});
-    }
+    setIsEligibleAndroidWeb(true);
 
-    // For non-Android (iOS / Desktop PWA), if not supported or already installed, do not show
-    if (!android && (!supported || prevInstalled || standalone)) {
-      return;
-    }
-
-    const inApp = isInAppBrowser();
-    setIsInApp(inApp);
-
-    const ios = isIosDevice();
-    setIsIos(ios);
-
-    if (globalDeferredPrompt) {
-      setHasPrompt(true);
-    }
-
-    const handlePromptAvail = () => {
-      setHasPrompt(true);
-      setIsSupported(true);
-    };
-
-    const handleInstallSuccess = () => {
-      setIsStandalone(true);
-      setIsInstalledPreviously(true);
-      setShowPromptModal(false);
-      setShowIosGuideModal(false);
-      setShowInAppGuideModal(false);
-      setShowFallbackGuideModal(false);
-    };
-
-    window.addEventListener('pwa-install-available', handlePromptAvail);
-    window.addEventListener('pwa-installed-success', handleInstallSuccess);
-
-    // Auto-show modal:
-    // On Android browser: Show it EVERY TIME user visits the website!
-    // On iOS / Desktop: auto-show if not dismissed within last 24 hours
-    const dismissedAt = localStorage.getItem('pwa_prompt_dismissed_at');
-    const now = Date.now();
-    const oneDay = 24 * 60 * 60 * 1000;
-    const shouldAutoShow = (android && !nativeApp) || !dismissedAt || now - parseInt(dismissedAt, 10) > oneDay;
-
-    if (shouldAutoShow) {
-      const timer = setTimeout(() => {
-        const isRunningNative = isNativeAndroidApp();
-        if (!isRunningNative) {
-          setShowPromptModal(true);
-        }
-      }, 1000);
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('pwa-install-available', handlePromptAvail);
-        window.removeEventListener('pwa-installed-success', handleInstallSuccess);
-      };
-    }
+    // Show on every website reload when eligible (admin toggle checked at render & timer fire)
+    const timer = setTimeout(() => {
+      const stillOutsideApp = !isNativeAndroidApp() && !isPwaInstalled();
+      const adminAllowed = fallbackStore.pricingSettings?.pwaInstallPromptEnabled !== false;
+      if (stillOutsideApp && adminAllowed) {
+        setShowPromptModal(true);
+      }
+    }, 900);
 
     return () => {
-      window.removeEventListener('pwa-install-available', handlePromptAvail);
-      window.removeEventListener('pwa-installed-success', handleInstallSuccess);
+      clearTimeout(timer);
+      unsub();
     };
   }, []);
 
-  // Read admin settings for PWA prompt
-  const pwaSettings = fallbackStore.pricingSettings;
-  const isEnabled = pwaSettings.pwaInstallPromptEnabled !== false;
+  // Admin toggle: must be enabled
+  const isEnabled = pricingSettings.pwaInstallPromptEnabled !== false;
+
+  // Strict guard: only show for Android website users when admin turned the popup on
+  if (!isEligibleAndroidWeb || !isEnabled || !showPromptModal) {
+    return null;
+  }
+
+  const modalTitle =
+    pricingSettings.pwaInstallPromptTitle?.trim() || 'Jamanot Android অ্যাপ ইনস্টল করুন';
+  const modalDescription =
+    pricingSettings.pwaInstallPromptDescription?.trim() ||
+    'ওয়েবসাইটের চেয়ে অনেক দ্রুত, সহজ ও ঝামেলামুক্ত অভিজ্ঞতার জন্য আপনার Android ফোনে অফিসিয়াল Jamanot অ্যাপ ব্যবহার করুন!';
+  const installBtnText =
+    pricingSettings.pwaInstallButtonText?.trim() || 'Play Store থেকে ইনস্টল করুন';
 
   const handleDismiss = () => {
+    // Dismiss for current view only — shows again on next website reload
     setShowPromptModal(false);
-    setShowIosGuideModal(false);
-    setShowInAppGuideModal(false);
-    setShowFallbackGuideModal(false);
-    // Only persist 24h dismissal for non-Android devices; on Android browser it shows every visit
-    if (!isAndroid) {
-      try {
-        localStorage.setItem('pwa_prompt_dismissed_at', Date.now().toString());
-      } catch (_) {}
-    }
   };
 
   const handleOpenApp = (e?: React.MouseEvent) => {
     if (e) e.preventDefault();
-    const isAndroidDeviceType = isAndroidDevice();
-    const isIosDeviceType = isIosDevice();
+    setShowPromptModal(false);
+    // Launch Android App via standard intent URI
+    const intentUrl =
+      'intent://jamanot.com#Intent;package=com.jamanot.app;scheme=https;launchFlags=0x10000000;end;';
+    window.location.href = intentUrl;
 
-    if (isAndroidDeviceType) {
-      setShowPromptModal(false);
-      // Launch Android App via standard intent URI
-      const intentUrl =
-        'intent://jamanot.com#Intent;package=com.jamanot.app;scheme=https;launchFlags=0x10000000;end;';
-      window.location.href = intentUrl;
-
-      // Fallback: If app is not installed or intent fails, redirect to Play Store after timeout
-      setTimeout(() => {
-        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-          window.location.href = PLAY_STORE_URL;
-        }
-      }, 1800);
-    } else if (isIosDeviceType) {
-      if (typeof window !== 'undefined' && (window as any).showCustomAlert) {
-        (window as any).showCustomAlert(
-          'অ্যাপ ওপেন করুন',
-          'আপনার আইফোনের হোম স্ক্রিন (Home Screen) থেকে Jamanot অ্যাপ আইকনে ট্যাপ করে অ্যাপটি সরাসরি খুলুন।',
-          'info'
-        );
-      } else {
-        alert('আপনার আইফোনের হোম স্ক্রিন (Home Screen) থেকে Jamanot অ্যাপ আইকনে ট্যাপ করে অ্যাপটি সরাসরি খুলুন।');
+    // Fallback: If app is not installed or intent fails, redirect to Play Store after timeout
+    setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        window.location.href = PLAY_STORE_URL;
       }
-    } else {
-      // Desktop / Other
-      window.open(window.location.origin, '_blank');
-    }
+    }, 1800);
   };
-
-  const handleCopyCurrentLink = async () => {
-    if (typeof window === 'undefined') return;
-    try {
-      await navigator.clipboard.writeText(window.location.origin);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch (_) {
-      alert(`লিংক: ${window.location.origin}`);
-    }
-  };
-
-  const handleInstallClick = async () => {
-    if (isAndroid) {
-      setShowPromptModal(false);
-      window.location.href = PLAY_STORE_URL;
-      return;
-    }
-
-    if (globalDeferredPrompt) {
-      try {
-        setIsInstalling(true);
-        globalDeferredPrompt.prompt();
-        const choice = await globalDeferredPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          console.log('[PWA] User accepted the 1-click install prompt');
-          try {
-            localStorage.setItem('jamanot_pwa_installed', 'true');
-          } catch (_) {}
-          setShowPromptModal(false);
-          setIsInstalledPreviously(true);
-        } else {
-          console.log('[PWA] User dismissed the native install dialog');
-        }
-        globalDeferredPrompt = null;
-        setHasPrompt(false);
-      } catch (err) {
-        console.warn('[PWA] Install prompt error:', err);
-      } finally {
-        setIsInstalling(false);
-      }
-    } else if (isIos || isIosDevice()) {
-      // For iOS / iPhone: show guide popup
-      setShowIosGuideModal(true);
-    } else if (isInApp) {
-      // In-app browser (Facebook/Messenger/Instagram): show open-in-browser guide popup
-      setShowInAppGuideModal(true);
-    } else {
-      // Fallback for browsers without deferred prompt
-      setShowFallbackGuideModal(true);
-    }
-  };
-
-  // If already running inside native Play Store app, do not render
-  if (isNativeApp) return null;
-
-  // For non-Android (iOS / Desktop PWA): if standalone or not supported, do not render
-  if (!isAndroid && (isStandalone || !isSupported || isInstalledPreviously)) return null;
-
-  // If admin turned off PWA install prompts
-  if (!isEnabled) return null;
 
   return (
-    <>
-      {/* Main Installation Modal (Play Store for Android, PWA for others) */}
-      {showPromptModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-emerald-100 overflow-hidden relative animate-in slide-in-from-bottom-8 duration-300 p-5 space-y-4">
-            
-            {/* Dismiss Close Button */}
-            <button
-              onClick={handleDismiss}
-              className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 transition-colors cursor-pointer"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={modalTitle}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
+    >
+      <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-emerald-100 overflow-hidden relative animate-in slide-in-from-bottom-8 duration-300 p-5 space-y-4 max-h-[92dvh] overflow-y-auto">
+        {/* Dismiss Close Button */}
+        <button
+          type="button"
+          onClick={handleDismiss}
+          className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 transition-colors cursor-pointer"
+          aria-label="বন্ধ করুন"
+        >
+          <X className="w-4 h-4" />
+        </button>
 
-            {/* Header / Brand */}
-            <div className="flex items-start gap-3.5 pr-8">
-              <div className="relative w-14 h-14 rounded-2xl overflow-hidden shadow-lg border border-emerald-200 bg-emerald-700 flex items-center justify-center shrink-0">
-                <Image
-                  src="/Jamanot-Logo.png"
-                  alt="Jamanot App"
-                  fill
-                  className="object-cover"
-                />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="font-extrabold text-base text-gray-900 leading-tight">Jamanot (জামানত)</h3>
-                  {isAndroid ? (
-                    <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200/90 text-[10px] font-black px-2 py-0.5 rounded-full shadow-xs">
-                      <PlayStoreIcon className="w-2.5 h-2.5 shrink-0" />
-                      <span>Google Play</span>
-                    </span>
-                  ) : (
-                    <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2 py-0.5 rounded-full">
-                      Official App
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-gray-600 mt-1 leading-relaxed">
-                  {isAndroid
-                    ? 'সহজ ও দ্রুত সেবার জন্য জামানত অ্যাপ ইনস্টল করুন।'
-                    : 'লাইভ ট্র্যাকিং ও দ্রুত সেবার জন্য অ্যাপ ইনস্টল করুন।'}
-                </p>
-              </div>
-            </div>
-
-            {/* Main Action Button */}
-            <div className="space-y-2 pt-1">
-              {isAndroid ? (
-                <>
-                  <a
-                    href={PLAY_STORE_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                      setShowPromptModal(false);
-                    }}
-                    className="w-full py-3 px-4 rounded-2xl bg-slate-950 hover:bg-black active:scale-98 text-white font-extrabold text-sm shadow-xl shadow-slate-900/25 flex items-center justify-center gap-3 transition-all cursor-pointer border border-slate-800 group"
-                  >
-                    <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0 p-1 transition-transform group-hover:scale-110">
-                      <PlayStoreIcon className="w-full h-full" />
-                    </div>
-                    <div className="text-left flex-1">
-                      <div className="text-[10px] text-gray-400 font-bold uppercase tracking-wider leading-none">GET IT ON</div>
-                      <div className="text-sm font-black text-white leading-tight mt-0.5">Play Store থেকে ইনস্টল করুন</div>
-                    </div>
-                    <ExternalLink className="w-4 h-4 text-gray-400 group-hover:text-white transition-colors shrink-0" />
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={handleOpenApp}
-                    className="w-full py-1 text-center text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer flex items-center justify-center gap-1"
-                  >
-                    <span>অ্যাপ থাকলে:</span>
-                    <span className="font-bold underline">সরাসরি খুলুন (Open App)</span>
-                  </button>
-                </>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleInstallClick}
-                  disabled={isInstalling}
-                  className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-sm shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all cursor-pointer"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>{isInstalling ? 'ইনস্টল হচ্ছে...' : 'অ্যাপ ইনস্টল করুন'}</span>
-                </button>
-              )}
-            </div>
-
-            {/* Bottom Actions */}
-            <div className="pt-0.5 text-center">
-              <button
-                type="button"
-                onClick={handleDismiss}
-                className="text-xs font-semibold text-gray-400 hover:text-gray-600 py-1 px-3 cursor-pointer"
-              >
-                এখন নয়
-              </button>
-            </div>
+        {/* Header / Brand */}
+        <div className="flex items-start gap-3.5 pr-8">
+          <div className="relative w-14 h-14 rounded-2xl overflow-hidden shadow-lg border border-emerald-200 bg-emerald-700 flex items-center justify-center shrink-0">
+            <Image
+              src="/Jamanot-Logo.png"
+              alt="Jamanot App"
+              fill
+              className="object-cover"
+            />
           </div>
-        </div>
-      )}
-
-      {/* 3. iOS / iPhone Step-by-Step Guide Popup */}
-      {showIosGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-emerald-100 overflow-hidden relative animate-in slide-in-from-bottom-8 duration-300 p-5 space-y-4">
-            {/* Close Button */}
-            <button
-              onClick={() => setShowIosGuideModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 transition-colors"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            {/* Header */}
-            <div className="flex items-center gap-2.5 text-emerald-900 font-extrabold text-sm pr-8">
-              <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
-                <Smartphone className="w-4 h-4" />
-              </div>
-              <div>
-                <h4 className="font-extrabold text-gray-900 text-sm">iPhone / iPad ইনস্টল গাইড</h4>
-                <p className="text-[11px] text-gray-500 font-normal">Safari ব্রাউজার দিয়ে মাত্র ৩ ধাপে ইনস্টল করুন</p>
-              </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200/90 text-[10px] font-black px-2 py-0.5 rounded-full shadow-2xs">
+                <PlayStoreIcon className="w-2.5 h-2.5 shrink-0" />
+                <span>Google Play Official App</span>
+              </span>
             </div>
-
-            {/* Visual Step Guide */}
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-emerald-950 text-white space-y-3 shadow-md">
-              <div className="space-y-2 text-xs text-gray-200">
-                <div className="flex items-center gap-2.5 bg-white/10 p-2.5 rounded-xl">
-                  <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-[11px] shrink-0">
-                    1
-                  </span>
-                  <span className="flex items-center gap-1.5 flex-wrap">
-                    Safari ব্রাউজারের নিচে <Share2 className="w-3.5 h-3.5 text-emerald-400 inline" /> <strong>Share</strong> বাটনে চাপ দিন
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 bg-white/10 p-2.5 rounded-xl">
-                  <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-[11px] shrink-0">
-                    2
-                  </span>
-                  <span className="flex items-center gap-1.5 flex-wrap">
-                    নিচে স্ক্রল করে <PlusSquare className="w-3.5 h-3.5 text-emerald-400 inline" /> <strong>Add to Home Screen</strong> চাপুন
-                  </span>
-                </div>
-                <div className="flex items-center gap-2.5 bg-white/10 p-2.5 rounded-xl">
-                  <span className="w-6 h-6 rounded-full bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-[11px] shrink-0">
-                    3
-                  </span>
-                  <span>
-                    উপরে ডানপাশে <strong>Add</strong> বাটনে ক্লিক করলেই অ্যাপ ইনস্টল সম্পন্ন!
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Got It Button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowIosGuideModal(false);
-                setShowPromptModal(false);
-              }}
-              className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white font-extrabold text-sm shadow-md transition-all flex items-center justify-center gap-2"
-            >
-              <Check className="w-4 h-4" />
-              <span>বুঝেছি (Got It)</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 4. In-App Browser Guide Popup (Facebook/Messenger/Instagram) */}
-      {showInAppGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-amber-100 overflow-hidden relative animate-in slide-in-from-bottom-8 duration-300 p-5 space-y-4">
-            <button
-              onClick={() => setShowInAppGuideModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 transition-colors"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5 text-left">
-              <div className="flex items-center gap-2 text-amber-900 font-extrabold text-sm">
-                <Compass className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>ফেসবুক/মেসেঞ্জার ব্রাউজার নির্দেশিকা</span>
-              </div>
-              <p className="text-xs text-amber-800 leading-relaxed font-medium">
-                অ্যাপ সরাসরি ইনস্টল করতে ব্রাউজারের উপরে বা নিচে <strong>৩-ডট (⋮)</strong> বাটনে চাপ দিয়ে <strong>&quot;Open in Chrome&quot;</strong> অথবা <strong>&quot;Open in Safari&quot;</strong> সিলেক্ট করুন।
-              </p>
-              <button
-                type="button"
-                onClick={handleCopyCurrentLink}
-                className="w-full py-2.5 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all active:scale-98"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5" />
-                    <span>লিংক কপি হয়েছে! Chrome-এ পেস্ট করুন</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>লিংক কপি করুন (Copy Link)</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowInAppGuideModal(false);
-                setShowPromptModal(false);
-              }}
-              className="w-full py-2.5 px-4 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs transition-colors"
-            >
-              ঠিক আছে
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 5. Generic Browser Fallback Guide Popup */}
-      {showFallbackGuideModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-gray-100 overflow-hidden relative animate-in slide-in-from-bottom-8 duration-300 p-5 space-y-4">
-            <button
-              onClick={() => setShowFallbackGuideModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 transition-colors"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="flex items-center gap-2.5 text-gray-900 font-bold text-sm">
-              <Download className="w-4 h-4 text-emerald-600" />
-              <span>ইনস্টল নির্দেশিকা</span>
-            </div>
-
-            <p className="text-xs text-gray-600 leading-relaxed">
-              অ্যাপ ইনস্টল করতে আপনার ব্রাউজারের উপরে বা নিচের <strong>৩-ডট (⋮)</strong> মেনু ওপেন করে <strong>&quot;Install app&quot;</strong> অথবা <strong>&quot;Add to Home screen&quot;</strong> চাপুন।
+            <h3 className="font-black text-base sm:text-lg text-gray-900 leading-snug mt-1">
+              {modalTitle}
+            </h3>
+            <p className="text-xs text-gray-600 mt-1 leading-relaxed font-medium">
+              {modalDescription}
             </p>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowFallbackGuideModal(false);
-                setShowPromptModal(false);
-              }}
-              className="w-full py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition-colors"
-            >
-              বুঝেছি
-            </button>
           </div>
         </div>
-      )}
-    </>
+
+        {/* Why App is Better — Clear Value Points */}
+        <div className="rounded-2xl bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white border border-emerald-200/80 p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-black text-emerald-900">
+            <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>ব্রাউজারের বদলে অ্যাপ ব্যবহারের সুবিধা:</span>
+          </div>
+          <div className="space-y-1.5 text-[11px] sm:text-xs text-gray-700 font-semibold">
+            <div className="flex items-start gap-2">
+              <Zap className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>ব্রাউজার ছাড়াই ১ ট্যাপে সুপার-ফাস্ট লোডিং ও সহজ অর্ডার</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <Bell className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>অর্ডার ও রাইডারের লাইভ আপডেট সাথে সাথে নোটিফিকেশনে পান</span>
+            </div>
+            <div className="flex items-start gap-2">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>বারবার লগইন ও লোকেশন সেট করার ঝামেলা ছাড়াই নির্ভুল ডেলিভারি</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Clear Step-by-Step Guide */}
+        <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-black text-slate-800">
+            <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>সহজ নির্দেশিকা (কিভাবে ব্যবহার করবেন):</span>
+          </div>
+          <div className="space-y-1 text-[11px] text-slate-600 font-medium leading-relaxed">
+            <p className="flex items-start gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>নতুন হলে:</strong> নিচের কালো বাটনে চাপ দিয়ে Play Store থেকে <strong>Install</strong> করুন।
+              </span>
+            </p>
+            <p className="flex items-start gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>আগেই ইনস্টল থাকলে:</strong> <strong>&ldquo;সরাসরি অ্যাপে খুলুন&rdquo;</strong> বাটনে ট্যাপ করুন।
+              </span>
+            </p>
+          </div>
+        </div>
+
+        {/* Main Action Buttons */}
+        <div className="space-y-2 pt-0.5">
+          <a
+            href={PLAY_STORE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => {
+              setShowPromptModal(false);
+            }}
+            className="w-full py-3.5 px-4 rounded-2xl bg-slate-950 hover:bg-black active:scale-98 text-white font-extrabold text-sm shadow-xl shadow-slate-900/25 flex items-center justify-center gap-3 transition-all cursor-pointer border border-slate-800 group"
+          >
+            <div className="w-7 h-7 rounded-lg bg-white/10 flex items-center justify-center shrink-0 p-1 transition-transform group-hover:scale-110">
+              <PlayStoreIcon className="w-full h-full" />
+            </div>
+            <div className="text-left flex-1">
+              <div className="text-[10px] text-gray-400 font-bold uppercase tracking-wider leading-none">
+                GET IT ON GOOGLE PLAY
+              </div>
+              <div className="text-sm font-black text-white leading-tight mt-0.5">
+                {installBtnText}
+              </div>
+            </div>
+            <ExternalLink className="w-4 h-4 text-gray-400 group-hover:text-white transition-colors shrink-0" />
+          </a>
+
+          <button
+            type="button"
+            onClick={handleOpenApp}
+            className="w-full py-2.5 px-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-extrabold cursor-pointer flex items-center justify-center gap-1.5 transition-all active:scale-98"
+          >
+            <Smartphone className="w-3.5 h-3.5 text-emerald-600" />
+            <span>অ্যাপ আগেই ইনস্টল থাকলে: সরাসরি অ্যাপে খুলুন</span>
+          </button>
+        </div>
+
+        {/* Bottom Dismiss */}
+        <div className="pt-0.5 text-center">
+          <button
+            type="button"
+            onClick={handleDismiss}
+            className="text-xs font-semibold text-gray-400 hover:text-gray-600 py-1 px-3 cursor-pointer"
+          >
+            এখন নয়, ওয়েবসাইটেই থাকুন
+          </button>
+        </div>
+      </div>
+    </div>
   );
 };

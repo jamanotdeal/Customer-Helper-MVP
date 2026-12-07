@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Layers, Check, ChevronRight, Sparkles } from 'lucide-react';
+import { Layers, Check, ChevronRight, Sparkles, X } from 'lucide-react';
 import { getServiceIconInfo } from './ServiceIcon';
 import { hapticFeedback } from '@/lib/native';
 
@@ -19,6 +19,7 @@ export const ServiceSelectPopup: React.FC<ServiceSelectPopupProps> = ({
   services,
   selectedService,
   onSelect,
+  onClose,
 }) => {
   const [mounted, setMounted] = useState(false);
 
@@ -39,9 +40,11 @@ export const ServiceSelectPopup: React.FC<ServiceSelectPopupProps> = ({
 
   if (!isOpen || !mounted || typeof document === 'undefined') return null;
 
+  const canDismiss = Boolean(onClose && selectedService);
+
   return createPortal(
     <div
-      className="fixed inset-0 z-[999999] bg-black/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+      className="fixed inset-0 z-[999999] bg-black/65 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fade-in-up"
       style={{
         position: 'fixed',
         top: 0,
@@ -53,10 +56,14 @@ export const ServiceSelectPopup: React.FC<ServiceSelectPopupProps> = ({
         minHeight: '100vh',
         margin: 0,
       }}
-      /* Backdrop click does not close the modal; customer must select a service to proceed */
+      onClick={(e) => {
+        if (canDismiss && e.target === e.currentTarget) {
+          onClose?.();
+        }
+      }}
     >
       <div
-        className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-gray-100 flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-gray-100 flex flex-col max-h-[90vh] sm:max-h-[85vh] overflow-hidden animate-scale-in"
       >
         {/* Modal Header */}
         <div className="px-5 py-3.5 sm:py-4 border-b border-gray-100 flex items-center justify-between gap-3 bg-gradient-to-r from-emerald-50/80 via-teal-50/40 to-white shrink-0">
@@ -76,6 +83,17 @@ export const ServiceSelectPopup: React.FC<ServiceSelectPopupProps> = ({
               </p>
             </div>
           </div>
+
+          {canDismiss && (
+            <button
+              type="button"
+              onClick={() => onClose?.()}
+              className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Clean, Click-Inviting Services Grid without sub-text */}

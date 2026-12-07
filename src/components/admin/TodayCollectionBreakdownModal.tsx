@@ -5,6 +5,7 @@ import { fallbackStore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
 import { Shop, Order, ShopOrder, PricingSettings, HelperApplication, Wallet } from '@/types';
 import { calculateHelperCommission } from '@/lib/pricing';
+import { getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 import { HelperHistoryModal } from './HelperHistoryModal';
@@ -292,7 +293,7 @@ export const TodayCollectionBreakdownModal: React.FC<TodayCollectionBreakdownMod
 
       if (attachedShopOrders.length > 0) {
         attachedShopOrders.forEach((so) => {
-          const price = so.price || 0;
+          const price = getShopOrderEffectivePrice(so, o);
           if (price <= 0) return;
           orderProductCost += price;
 

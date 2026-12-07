@@ -7,6 +7,7 @@ import { useModal } from '../CustomModal';
 import { useAuth } from '@/context/AuthContext';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 import { getElapsedTime } from '@/lib/timeUtils';
+import { getItemQuantityNum, findParentOrderItemMatch } from '@/lib/itemUtils';
 import {
   X,
   Store,
@@ -177,8 +178,13 @@ export const AdminStoreOrderDetailsModal: React.FC<AdminStoreOrderDetailsModalPr
   };
 
   const handleAutoSumPrices = () => {
-    const sum = itemsWithPrice.reduce((acc, item) => acc + (Number(item.price) || 0), 0);
-    setPriceInput(String(sum));
+    const sum = itemsWithPrice.reduce((acc, item) => {
+      const parentMatch = findParentOrderItemMatch(item, parentOrder);
+      const soQty = getItemQuantityNum({ unit: item.unit, qty: item.unit });
+      const qty = parentMatch ? getItemQuantityNum(parentMatch) : soQty;
+      return acc + (Number(item.price) || 0) * qty;
+    }, 0);
+    setPriceInput(String(Math.round(sum * 100) / 100));
   };
 
   // Status Change Handler

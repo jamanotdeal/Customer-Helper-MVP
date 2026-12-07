@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { Order, Shop, ShopOrder } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
-import { getItemQuantityNum } from '@/lib/itemUtils';
+import { getItemQuantityNum, getShopOrderEffectivePrice, getOrderStoreFallbackPrice, findParentOrderItemMatch, formatItemQuantityUnit } from '@/lib/itemUtils';
 import { PaginationControl } from './PaginationControl';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
 import {
@@ -111,23 +111,11 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
         : (so.createdAt || so.updatedAt);
       if (!isSelectedDay(saleDateStr)) return;
 
-      let price = 0;
-      if (so.price && Number(so.price) > 0) {
-        price = Number(so.price);
-      } else if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-        price = so.itemsWithPrice.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-      } else if (parentOrder?.items && parentOrder.items.length > 0) {
-        const storeItems = parentOrder.items.filter(
-          (it) => it.storeId === targetShopId || it.storeId === storeUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          price = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (parentOrder.shopId === targetShopId || parentOrder.shopId === storeUserId) {
-          price = parentOrder.productCost || 0;
-        }
-      } else if (parentOrder && (parentOrder.shopId === targetShopId || parentOrder.shopId === storeUserId)) {
-        price = parentOrder.productCost || 0;
-      }
+      const price = getShopOrderEffectivePrice(so, parentOrder, {
+        targetShopId,
+        storeUserId,
+        storeName,
+      });
 
       const helperId = parentOrder?.helperId || 'UNASSIGNED';
       const helperUser = helperId !== 'UNASSIGNED' ? fallbackStore.users.get(helperId) : undefined;
@@ -135,9 +123,26 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
       const helperPhone = helperUser?.alternativePhone || helperUser?.phoneNumber || parentOrder?.helperPhone;
 
       const itemsSummary = so.itemsWithPrice && so.itemsWithPrice.length > 0
-        ? so.itemsWithPrice.map((i) => `${i.name}${i.unit ? ` (${i.unit})` : ''}`).join(', ')
+        ? so.itemsWithPrice
+            .map((i) => {
+              const parentMatch = findParentOrderItemMatch(i, parentOrder);
+              const soQty = getItemQuantityNum({ unit: i.unit, qty: i.unit });
+              const parentQty = parentMatch ? getItemQuantityNum(parentMatch) : undefined;
+              const displayUnit =
+                parentQty !== undefined && parentQty > soQty
+                  ? formatItemQuantityUnit(parentQty, parentMatch?.unit || i.unit, parentMatch?.qty)
+                  : i.unit;
+              return `${i.name}${displayUnit ? ` (${displayUnit})` : ''}`;
+            })
+            .join(', ')
         : parentOrder?.items && parentOrder.items.length > 0
-          ? parentOrder.items.map((i) => `${i.name}${i.qty ? ` (${i.qty})` : ''}`).join(', ')
+          ? parentOrder.items
+              .map((i) => {
+                const qtyNum = getItemQuantityNum(i);
+                const displayQty = qtyNum > 1 || i.unit ? formatItemQuantityUnit(qtyNum, i.unit, i.qty) : i.qty;
+                return `${i.name}${displayQty ? ` (${displayQty})` : ''}`;
+              })
+              .join(', ')
           : so.requestText || parentOrder?.title || 'Store Order';
 
       entries.push({
@@ -170,19 +175,7 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
       const isCompleted = mo.status === 'DELIVERED' || (mo.status as string) === 'COMPLETED';
       if (isCanceled || !isCompleted) return;
 
-      let price = 0;
-      if (mo.items && mo.items.length > 0) {
-        const storeItems = mo.items.filter(
-          (it) => it.storeId === targetShopId || it.storeId === storeUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          price = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (mo.shopId === targetShopId || mo.shopId === storeUserId) {
-          price = mo.productCost || 0;
-        }
-      } else if (mo.shopId === targetShopId || mo.shopId === storeUserId) {
-        price = mo.productCost || 0;
-      }
+      const price = getOrderStoreFallbackPrice(mo, { targetShopId, storeUserId, storeName });
 
       if (price === 0 && mo.shopId !== targetShopId && mo.shopId !== storeUserId) return;
 
@@ -194,7 +187,13 @@ export const ShopTodayOrdersModal: React.FC<ShopTodayOrdersModalProps> = ({
       const helperName = helperUser?.displayName || mo.helperName || 'Unassigned / Direct';
       const helperPhone = helperUser?.alternativePhone || helperUser?.phoneNumber || mo.helperPhone;
       const itemsSummary = mo.items && mo.items.length > 0
-        ? mo.items.map((i) => `${i.name}${i.qty ? ` (${i.qty})` : ''}`).join(', ')
+        ? mo.items
+            .map((i) => {
+              const qtyNum = getItemQuantityNum(i);
+              const displayQty = qtyNum > 1 || i.unit ? formatItemQuantityUnit(qtyNum, i.unit, i.qty) : i.qty;
+              return `${i.name}${displayQty ? ` (${displayQty})` : ''}`;
+            })
+            .join(', ')
         : mo.title || 'Store Order';
 
       entries.push({

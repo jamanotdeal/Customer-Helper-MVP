@@ -1,4 +1,5 @@
 import { PricingSettings, Shop, Order, ShopOrder, ProductCategoryConfig, StoreApplication } from '@/types';
+import { getShopOrderEffectivePrice } from './itemUtils';
 
 export const DEFAULT_INPUT_PLACEHOLDERS: string[] = [
   'বাজার-সদাই করে দিতে হবে (গ্যাস, চাল-ডাল, মাছ-মাংস, শাকসবজি)?',
@@ -923,7 +924,7 @@ export function calculateHelperOrderFinancials(
 
   if (validShopOrders.length > 0) {
     validShopOrders.forEach((so) => {
-      const price = so.price || 0;
+      const price = getShopOrderEffectivePrice(so, order);
       if (price <= 0) return;
       orderProductCost += price;
 

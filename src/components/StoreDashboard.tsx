@@ -24,7 +24,7 @@ import { isNativeApp, onOrderAlertCleared } from '@/lib/native';
 import { setOrderAlarm } from '@/lib/orderAlarm';
 import { getLiveElapsedTimeHMS } from '@/lib/timeUtils';
 import { BlockedUserModal } from './BlockedUserModal';
-import { getShopItemPriceDisplay, getItemQuantityNum, calculateOrderProductCost } from '@/lib/itemUtils';
+import { getShopItemPriceDisplay, getItemQuantityNum, calculateOrderProductCost, getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import { PaginationControl } from './admin/PaginationControl';
 import { useParentOrders } from '@/hooks/useParentOrders';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
@@ -938,9 +938,11 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
       return;
     }
     const targetSo = storeShopOrders.find((so) => so.id === soId) || completedShopOrders.find((so) => so.id === soId);
+    const parentOrder = targetSo ? getParentOrder(targetSo.parentOrderId) : undefined;
+    const confirmedTotal = targetSo ? getShopOrderEffectivePrice(targetSo, parentOrder) : 0;
     const confirmed = await showConfirm(
       'অর্ডার নিশ্চিতকরণ (Confirm Order)',
-      `আপনি কি এই অর্ডারটি গ্রহণ ও নিশ্চিত (Yes) করতে চান? মোট মূল্য: ৳${targetSo?.price || 0}`,
+      `আপনি কি এই অর্ডারটি গ্রহণ ও নিশ্চিত (Yes) করতে চান? মোট মূল্য: ৳${confirmedTotal}`,
       'হ্যাঁ (Yes)',
       'বাতিল'
     );
@@ -1541,13 +1543,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                       const { itemsText, helperNote } = extractShopOrderNoteAndItems(so);
                       const parsedItems = parseShopOrderItems(so);
                       const helperPhone = getParentOrderHelperPhone(so.parentOrderId);
-                      const exactTotal = (so.price && so.price > 0)
-                        ? so.price
-                        : parsedItems.reduce((acc, it) => {
-                          const p = parseFloat(String(it.price || '0')) || 0;
-                          const q = getItemQuantityNum({ unit: it.unit, qty: it.unit });
-                          return acc + p * q;
-                        }, 0);
+                      const exactTotal = getShopOrderEffectivePrice(so, parentOrder);
 
                       // Collapsed by default for finished orders (Delivered, Disbursed, Due, Canceled)
                       if (isFinished && !expandedShopOrderIds.has(so.id)) {
@@ -1780,13 +1776,7 @@ export const StoreDashboard: React.FC<StoreDashboardProps> = ({
                               <span className="text-[11px] font-bold text-gray-500">মোট মূল্য (Total)</span>
                               <div className="text-right">
                                 {(() => {
-                                  const exactTotal = (so.price && so.price > 0)
-                                    ? so.price
-                                    : parsedItems.reduce((acc, it) => {
-                                      const p = parseFloat(String(it.price || '0')) || 0;
-                                      const q = getItemQuantityNum({ unit: it.unit, qty: it.unit });
-                                      return acc + p * q;
-                                    }, 0);
+                                  const exactTotal = getShopOrderEffectivePrice(so, parentOrder);
                                   return <span className="text-emerald-700 font-black text-sm font-mono">৳{exactTotal}</span>;
                                 })()}
                               </div>
@@ -2433,13 +2423,10 @@ const StoreNewOrderAlertOverlay: React.FC<StoreNewOrderAlertOverlayProps> = ({
 
                     {/* Total Cost */}
                     {(() => {
-                      const exactTotal = (shopOrder.price && shopOrder.price > 0)
-                        ? shopOrder.price
-                        : parsedItems.reduce((acc, it) => {
-                          const p = parseFloat(String(it.price || '0')) || 0;
-                          const q = getItemQuantityNum({ unit: it.unit, qty: it.unit });
-                          return acc + p * q;
-                        }, 0);
+                      const exactTotal = getShopOrderEffectivePrice(
+                        shopOrder,
+                        fallbackStore.orders.get(shopOrder.parentOrderId)
+                      );
                       return (
                         <div className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-green-50 px-3.5 py-3 flex items-center justify-between shadow-xs">
                           <span className="text-xs font-black text-emerald-950">মোট মূল্য (Total Amount)</span>

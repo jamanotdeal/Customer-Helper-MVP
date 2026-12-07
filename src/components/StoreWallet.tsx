@@ -6,7 +6,7 @@ import { Wallet, WithdrawalRequest, Order, ShopOrder } from '@/types';
 import { fallbackStore, db } from '@/lib/firebase';
 import { collection, query, where, orderBy, limit, startAfter, doc } from 'firebase/firestore';
 import { getDocs, getDoc, onSnapshot } from '@/lib/firestoreMetered';
-import { getItemQuantityNum } from '@/lib/itemUtils';
+import { getShopOrderEffectivePrice, getOrderStoreFallbackPrice } from '@/lib/itemUtils';
 import { useModal } from './CustomModal';
 import {
   Wallet as WalletIcon,
@@ -364,28 +364,13 @@ export const StoreWallet: React.FC = () => {
         breakdownStatus = 'DELIVERED';
       }
 
-      // Compute gross sales with the same priority as firebase.ts getStoreFinancials:
-      // 1. so.price (if set and > 0)
-      // 2. sum of so.itemsWithPrice (per-item prices)
-      // 3. store-filtered items from parentOrder.items
-      // 4. parentOrder.productCost only if this order belongs to this shop
-      let grossSales = 0;
-      if (so.price && Number(so.price) > 0) {
-        grossSales = Number(so.price);
-      } else if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-        grossSales = so.itemsWithPrice.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-      } else if (parentOrder?.items && parentOrder.items.length > 0) {
-        const storeItems = parentOrder.items.filter(
-          (it) => it.storeId === effectiveShopId || it.storeId === storeId || it.storeId === ownerUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          grossSales = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (parentOrder.shopId === effectiveShopId || parentOrder.shopId === storeId || parentOrder.shopId === ownerUserId) {
-          grossSales = parentOrder.productCost || 0;
-        }
-      } else if (parentOrder && (parentOrder.shopId === effectiveShopId || parentOrder.shopId === storeId || parentOrder.shopId === ownerUserId)) {
-        grossSales = parentOrder.productCost || 0;
-      }
+      // Compute gross sales with the unified shop order price helper
+      const grossSales = getShopOrderEffectivePrice(so, parentOrder, {
+        effectiveShopId,
+        targetShopId: storeId,
+        storeUserId: ownerUserId,
+        storeName,
+      });
       const commission = breakdownStatus === 'CANCELED' ? 0 : Math.round(grossSales * (commissionRate / 100));
       const netSales = breakdownStatus === 'CANCELED' ? 0 : Math.max(0, grossSales - commission);
       const orderDate = parentOrder?.deliveredAt || so.updatedAt || so.createdAt;
@@ -433,19 +418,12 @@ export const StoreWallet: React.FC = () => {
           breakdownStatus = 'DELIVERED';
         }
 
-        let grossSales = 0;
-        if (mo.items && mo.items.length > 0) {
-          const storeItems = mo.items.filter(
-            (it) => it.storeId === effectiveShopId || it.storeId === storeId || it.storeId === ownerUserId || (storeName && it.storeName === storeName)
-          );
-          if (storeItems.length > 0) {
-            grossSales = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-          } else if (mo.shopId === effectiveShopId || mo.shopId === storeId || mo.shopId === ownerUserId) {
-            grossSales = mo.productCost || 0;
-          }
-        } else if (mo.shopId === effectiveShopId || mo.shopId === storeId || mo.shopId === ownerUserId) {
-          grossSales = mo.productCost || 0;
-        }
+        const grossSales = getOrderStoreFallbackPrice(mo, {
+          effectiveShopId,
+          targetShopId: storeId,
+          storeUserId: ownerUserId,
+          storeName,
+        });
 
         // If grossSales is 0 and shop doesn't own this order, skip it (unrelated multi-shop selection)
         if (grossSales <= 0 && mo.shopId !== effectiveShopId && mo.shopId !== storeId && mo.shopId !== ownerUserId) {

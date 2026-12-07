@@ -522,3 +522,185 @@ export const isItemInProcess = (
   return false;
 };
 
+export interface ShopMatchHints {
+  targetShopId?: string;
+  storeUserId?: string;
+  effectiveShopId?: string;
+  storeName?: string;
+}
+
+function buildShopIdSet(so?: ShopOrder, hints?: ShopMatchHints): Set<string> {
+  const ids = new Set<string>();
+  const add = (id?: string) => {
+    if (!id || id === 'myself') return;
+    ids.add(id);
+    if (id.startsWith('store-')) {
+      ids.add(id.slice('store-'.length));
+    } else {
+      ids.add(`store-${id}`);
+    }
+  };
+  if (so) {
+    add(so.shopId);
+    add(so.matchedShopId);
+  }
+  if (hints) {
+    add(hints.effectiveShopId);
+    add(hints.targetShopId);
+    add(hints.storeUserId);
+  }
+  return ids;
+}
+
+/**
+ * Matches a ShopOrder's `itemsWithPrice` entry back to its corresponding item on
+ * `parentOrder.items` (skipping comma-split sub-items where `itemId !== originalId`).
+ */
+export function findParentOrderItemMatch(
+  ip: { name?: string; itemId?: string; originalId?: string },
+  parentOrder?: Order
+): OrderItem | undefined {
+  const parentItems = parentOrder?.items || [];
+  if (parentItems.length === 0) return undefined;
+  if (ip.itemId) {
+    const exactIdMatch = parentItems.find((it) => it.id === ip.itemId);
+    if (exactIdMatch) return exactIdMatch;
+  }
+  const isSubSplitItem = Boolean(ip.itemId && ip.originalId && ip.itemId !== ip.originalId);
+  if (!isSubSplitItem && ip.originalId) {
+    const origMatch = parentItems.find((it) => it.id === ip.originalId);
+    if (origMatch) return origMatch;
+  }
+  if (!isSubSplitItem && ip.name) {
+    const ipNorm = normalizeItemName(ip.name);
+    if (ipNorm) {
+      return parentItems.find((it) => normalizeItemName(it.name) === ipNorm);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Computes a shop's gross amount from a main Order when no ShopOrder exists.
+ */
+export function getOrderStoreFallbackPrice(mo: Order, hints: ShopMatchHints): number {
+  const targetIds = buildShopIdSet(undefined, hints);
+  const storeName = hints.storeName || '';
+  const ownsWholeOrder = Boolean(mo.shopId && targetIds.has(mo.shopId));
+
+  if (mo.items && mo.items.length > 0) {
+    const storeItems = mo.items.filter(
+      (it) => (it.storeId && targetIds.has(it.storeId)) || (storeName && it.storeName === storeName)
+    );
+    if (storeItems.length > 0) {
+      const itemsSum = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
+      if (itemsSum > 0) return Math.round(itemsSum * 100) / 100;
+      if (ownsWholeOrder) return Number(mo.productCost) || 0;
+      return 0;
+    }
+    if (ownsWholeOrder) {
+      return Number(mo.productCost) || 0;
+    }
+    return 0;
+  }
+
+  if (ownsWholeOrder) {
+    return Number(mo.productCost) || 0;
+  }
+  return 0;
+}
+
+/**
+ * Resolves the accurate gross price of a ShopOrder.
+ *
+ * Normally returns `so.price`, but also corrects historical records where `so.price`
+ * mistakenly counted only 1 quantity per item (e.g. when `quantity` was dropped
+ * during cart-to-shop-order creation or item edits summed unit prices without
+ * multiplying by quantity) while `itemsWithPrice` / `parentOrder.items` carry the
+ * full multi-quantity total. Preserves legacy line-total records where `so.price`
+ * and `parentOrder.productCost` already match the total.
+ */
+export function getShopOrderEffectivePrice(
+  so: ShopOrder,
+  parentOrder?: Order,
+  hints?: ShopMatchHints
+): number {
+  const soPrice = Number(so.price) || 0;
+  const parentItems = parentOrder?.items || [];
+  const targetIds = buildShopIdSet(so, hints);
+  const targetStoreName = hints?.storeName || so.shopName;
+
+  const parentStoreItems = parentItems.filter(
+    (it) =>
+      (it.storeId && targetIds.has(it.storeId)) ||
+      (targetStoreName && it.storeName && it.storeName === targetStoreName)
+  );
+  const parentStoreRawSum = parentStoreItems.reduce((sum, it) => sum + (Number(it.price) || 0), 0);
+  const parentStoreWeightedSum = parentStoreItems.reduce(
+    (sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)),
+    0
+  );
+  const parentOrderCost = Number(parentOrder?.productCost) || 0;
+
+  if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
+    let weightedItemsSum = 0;
+    let hasParentHigherQty = false;
+
+    for (const ip of so.itemsWithPrice) {
+      const parentMatch = findParentOrderItemMatch(ip, parentOrder);
+      const uPrice =
+        Number(ip.price) > 0
+          ? Number(ip.price)
+          : parentMatch && Number(parentMatch.price) > 0
+            ? Number(parentMatch.price)
+            : 0;
+      const soQty = getItemQuantityNum({ unit: ip.unit, qty: ip.unit });
+      const parentQty = parentMatch ? getItemQuantityNum(parentMatch) : undefined;
+      if (parentQty !== undefined && parentQty > soQty) {
+        hasParentHigherQty = true;
+      }
+      const effectiveQty = parentQty !== undefined ? parentQty : soQty;
+      weightedItemsSum += uPrice * effectiveQty;
+    }
+
+    weightedItemsSum = Math.round(weightedItemsSum * 100) / 100;
+
+    if (soPrice <= 0) {
+      if (weightedItemsSum > 0) return weightedItemsSum;
+    } else {
+      const isUnderstatedComparedToWeighted =
+        weightedItemsSum > soPrice + 0.05 &&
+        (hasParentHigherQty ||
+          parentStoreWeightedSum >= weightedItemsSum - 0.05 ||
+          (parentOrderCost > soPrice + 0.05 && parentOrderCost >= weightedItemsSum - 0.05));
+
+      if (isUnderstatedComparedToWeighted) {
+        return weightedItemsSum;
+      }
+      return soPrice;
+    }
+  }
+
+  if (soPrice > 0) {
+    if (
+      parentStoreItems.length > 0 &&
+      parentStoreWeightedSum > soPrice + 0.05 &&
+      Math.abs(soPrice - parentStoreRawSum) < 0.05 &&
+      parentOrderCost >= parentStoreWeightedSum - 0.05
+    ) {
+      return Math.round(parentStoreWeightedSum * 100) / 100;
+    }
+    return soPrice;
+  }
+
+  if (parentStoreItems.length > 0 && parentStoreWeightedSum > 0) {
+    return Math.round(parentStoreWeightedSum * 100) / 100;
+  }
+
+  if (parentOrder && parentOrder.shopId && targetIds.has(parentOrder.shopId)) {
+    return parentOrderCost;
+  }
+
+  return 0;
+}
+

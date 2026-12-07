@@ -7,7 +7,7 @@ import { calculateHelperCommission, calculateEstimatedFee, calculateDistanceKm, 
 import { fetchRoadRoute } from '@/lib/routeUtils';
 import { useModal } from '../CustomModal';
 import { useAuth } from '@/context/AuthContext';
-import { calculateOrderProductCost, isItemAddedByHelper } from '@/lib/itemUtils';
+import { calculateOrderProductCost, isItemAddedByHelper, getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import { formatCreatedAt, formatPlacedDateTime, getElapsedTime, getDeliveryDurationText, getOrderAcceptanceDurationText } from '@/lib/timeUtils';
 import {
   X,
@@ -802,7 +802,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
   const activeShopOrders = shopPrices.filter(
     (so) => so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED'
   );
-  const shopTotal = activeShopOrders.reduce((sum, so) => sum + (so.price ?? 0), 0);
+  const shopTotal = activeShopOrders.reduce((sum, so) => sum + getShopOrderEffectivePrice(so, order), 0);
   const calculatedProductCost = calculateOrderProductCost(order, shopPrices);
   const effectiveProductCost = calculatedProductCost;
 
@@ -1979,7 +1979,7 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                                 )}
                                 <div className="flex items-center justify-between text-[11px] pt-1 text-gray-600 flex-wrap gap-2 border-t border-purple-50">
                                   <div>
-                                    <span>Total Price: <strong className="text-purple-900">{so.price !== undefined ? `৳${so.price}` : 'Not set'}</strong></span>
+                                    <span>Total Price: <strong className="text-purple-900">{so.price !== undefined ? `৳${getShopOrderEffectivePrice(so, order)}` : 'Not set'}</strong></span>
                                     {shop?.whatsapp && <span className="ml-3">Phone: <strong className="text-gray-900">{shop.whatsapp}</strong></span>}
                                   </div>
                                   <button

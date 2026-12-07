@@ -1,10 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ShopPhoto } from './ShopPhoto';
 import { Shop, StoreProduct } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
-import { Clock, Store, CircleDot, X, Package, ArrowLeft, Plus, Minus, Check, Search, ChevronDown, ChevronRight, Sparkles, Layers } from 'lucide-react';
+import { Clock, Store, CircleDot, X, Package, ArrowLeft, Plus, Minus, Check, Search, ChevronLeft, ChevronRight, Sparkles, Layers, LayoutGrid } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { StoreProductManager } from './StoreProductManager';
@@ -108,26 +108,121 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
   const [visibleCount, setVisibleCount] = useState(INITIAL_COUNT);
   const [selectedShop, setSelectedShop] = useState<Shop | null>(null);
-  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isServicePopupOpen, setIsServicePopupOpen] = useState(false);
   const [isHighlighted, setIsHighlighted] = useState(false);
 
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
+  const serviceStripRef = useRef<HTMLDivElement | null>(null);
+  const serviceScrollRef = useRef<HTMLDivElement | null>(null);
+  const tileRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const loaderRef = useRef<HTMLDivElement | null>(null);
   const highlightTimerRef = useRef<NodeJS.Timeout | null>(null);
   const hasOpenedInitialPopupRef = useRef(false);
   const { user } = useAuth();
 
-  // Close custom dropdown on outside click
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+  // Horizontal service slider drag & arrow visibility state
+  const [isSvcDragging, setIsSvcDragging] = useState(false);
+  const [svcStartX, setSvcStartX] = useState(0);
+  const [svcScrollLeftStart, setSvcScrollLeftStart] = useState(0);
+  const [svcDragged, setSvcDragged] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateServiceScrollButtons = useCallback(() => {
+    const el = serviceScrollRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 4);
+    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 4);
   }, []);
+
+  useEffect(() => {
+    updateServiceScrollButtons();
+    const timer = setTimeout(updateServiceScrollButtons, 120);
+    const el = serviceScrollRef.current;
+    let resizeObserver: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateServiceScrollButtons);
+      resizeObserver.observe(el);
+    }
+    window.addEventListener('resize', updateServiceScrollButtons);
+    return () => {
+      clearTimeout(timer);
+      resizeObserver?.disconnect();
+      window.removeEventListener('resize', updateServiceScrollButtons);
+    };
+  }, [servicesList, currentService, updateServiceScrollButtons]);
+
+  // Smoothly scroll the selected service tile into horizontal center without scrolling page
+  useEffect(() => {
+    if (!currentService) return;
+    const el = serviceScrollRef.current;
+    const tile = tileRefs.current[currentService];
+    if (!el || !tile) return;
+    const targetLeft = tile.offsetLeft - el.clientWidth / 2 + tile.offsetWidth / 2;
+    el.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+    const t = setTimeout(updateServiceScrollButtons, 320);
+    return () => clearTimeout(t);
+  }, [currentService, updateServiceScrollButtons]);
+
+  const handleSvcMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = serviceScrollRef.current;
+    if (!el || e.button !== 0) return;
+    setIsSvcDragging(true);
+    setSvcStartX(e.pageX - el.offsetLeft);
+    setSvcScrollLeftStart(el.scrollLeft);
+    setSvcDragged(false);
+  };
+
+  const handleSvcMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isSvcDragging) return;
+    const el = serviceScrollRef.current;
+    if (!el) return;
+    const x = e.pageX - el.offsetLeft;
+    const walk = (x - svcStartX) * 1.4;
+    if (Math.abs(walk) > 6) {
+      setSvcDragged(true);
+    }
+    el.scrollLeft = svcScrollLeftStart - walk;
+    updateServiceScrollButtons();
+  };
+
+  const handleSvcMouseUp = () => {
+    setIsSvcDragging(false);
+    updateServiceScrollButtons();
+  };
+
+  const handleSvcMouseLeave = () => {
+    setIsSvcDragging(false);
+    setSvcDragged(false);
+    updateServiceScrollButtons();
+  };
+
+  const handleSvcClickCapture = (e: React.MouseEvent) => {
+    if (svcDragged) {
+      e.stopPropagation();
+      e.preventDefault();
+      setSvcDragged(false);
+    }
+  };
+
+  const handleSvcWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = serviceScrollRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) {
+      el.scrollLeft += e.deltaY * 0.9;
+      updateServiceScrollButtons();
+    }
+  };
+
+  const scrollServicesBy = (amount: number) => {
+    const el = serviceScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: amount, behavior: 'smooth' });
+    setTimeout(updateServiceScrollButtons, 320);
+  };
 
   // Open initial popup directly on first visit ONLY if customer hasn't selected any service
   useEffect(() => {
@@ -157,14 +252,19 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
     }
     setIsHighlighted(true);
 
-    // Smooth scroll the dropdown into view
     setTimeout(() => {
-      dropdownRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 150);
+      const el = serviceScrollRef.current;
+      const tile = currentService ? tileRefs.current[currentService] : null;
+      if (el && tile) {
+        const targetLeft = tile.offsetLeft - el.clientWidth / 2 + tile.offsetWidth / 2;
+        el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+        setTimeout(updateServiceScrollButtons, 320);
+      }
+    }, 100);
 
     highlightTimerRef.current = setTimeout(() => {
       setIsHighlighted(false);
-    }, 4500);
+    }, 2200);
   };
 
   const handleSelectService = (svc: string) => {
@@ -183,7 +283,6 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       setInternalSelectedService(svc);
     }
     setVisibleCount(INITIAL_COUNT);
-    setIsDropdownOpen(false);
   };
 
   const handleSelectServiceFromPopup = (svc: string) => {
@@ -194,7 +293,6 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
   const handleCloseServicePopup = () => {
     setIsServicePopupOpen(false);
-    triggerHighlight();
   };
 
   useEffect(() => {
@@ -315,135 +413,149 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
   return (
     <>
-      <div className="space-y-3">
-        {/* Custom Service Selection Dropdown */}
-        <div
-          className={`relative w-full transition-all duration-300 ${isDropdownOpen ? 'z-30' : isHighlighted ? 'z-20' : 'z-10'
-            }`}
-          ref={dropdownRef}
-        >
-          {/* Animated Tooltip Bubble pointing to the dropdown (Contained to prevent horizontal scrolling) */}
-          {isHighlighted && (
-            <div className="absolute -top-9 sm:-top-10 left-1/2 -translate-x-1/2 z-30 pointer-events-none animate-bounce max-w-[calc(100vw-32px)]">
-              <div className="bg-gradient-to-r from-amber-400 via-amber-300 to-amber-400 text-amber-950 font-black text-[11px] sm:text-xs px-3 py-1 rounded-full shadow-lg border border-amber-200 flex items-center gap-1.5 truncate">
-                <span className="truncate">{currentService ? 'সার্ভিস পরিবর্তন করতে চাপুন' : 'সার্ভিস বেছে নিতে চাপুন'}</span>
-                <span className="text-xs shrink-0">👇</span>
-              </div>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              hapticFeedback('selection');
-              setIsHighlighted(false);
-              setIsDropdownOpen((prev) => !prev);
-            }}
-            className={`relative w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border transition-all cursor-pointer bg-gradient-to-r from-emerald-600 via-emerald-600 to-teal-600 text-white shadow-md active:scale-[0.99] ${isHighlighted
-              ? 'border-amber-300 ring-2 ring-amber-300 shadow-lg shadow-amber-400/30 animate-pulse'
-              : isDropdownOpen
-                ? 'border-emerald-300 ring-2 ring-emerald-400/40 shadow-lg shadow-emerald-600/25'
-                : 'border-emerald-500/80 hover:border-emerald-400 hover:shadow-lg shadow-emerald-600/20'
-              }`}
-            aria-expanded={isDropdownOpen}
-            aria-haspopup="listbox"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/20 border border-white/25 text-white shadow-inner flex items-center justify-center shrink-0 backdrop-blur-xs relative">
-                <span className="inline-block animate-bounce">
-                  <Layers className="w-5 h-5 text-white" />
-                </span>
-                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                  <span className="animate-pulse absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-80" />
-                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-400" />
+      <div className="space-y-3.5">
+        {/* 1-Tap Horizontal Service Strip (shown when a service is active) */}
+        {currentService && (
+          <div className="space-y-2" ref={serviceStripRef}>
+            <div className="flex items-center justify-between px-0.5">
+              <div className="flex items-center gap-1.5">
+                <Layers className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="text-xs font-extrabold text-gray-700">
+                  সার্ভিস পরিবর্তন করুন
                 </span>
               </div>
-              <div className="text-left min-w-0">
-                <span className="block text-[10px] font-black uppercase tracking-wider text-emerald-100">
-                  সার্ভিস বেছে নিন
-                </span>
-                <span className="block text-xs sm:text-sm font-black text-white truncate">
-                  {currentService || 'সার্ভিস নির্বাচন করুন'}
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback('selection');
+                  setIsServicePopupOpen(true);
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100/80 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+              >
+                <LayoutGrid className="w-3 h-3" />
+                <span>সব দেখুন</span>
+              </button>
             </div>
 
-            <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center transition-all duration-200 shrink-0 ${isDropdownOpen
-                ? 'bg-white text-emerald-700 rotate-180 shadow-xs'
-                : 'bg-white/20 border border-white/25 text-white'
+            <div className="relative">
+              {/* Left Arrow — shown only when more services exist on the left */}
+              {canScrollLeft && (
+                <div className="absolute left-0 top-0 bottom-0 z-20 flex items-center pr-4 bg-gradient-to-r from-white via-white/90 to-transparent pointer-events-none">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticFeedback('selection');
+                      scrollServicesBy(-220);
+                    }}
+                    className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-white shadow-lg shadow-emerald-900/25 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                    aria-label="পূর্ববর্তী সার্ভিস"
+                  >
+                    <ChevronLeft className="w-5 h-5 stroke-[2.75]" />
+                  </button>
+                </div>
+              )}
+
+              {/* Draggable, Mouse-Wheel & Touch-Swipeable Service Track */}
+              <div
+                ref={serviceScrollRef}
+                onMouseDown={handleSvcMouseDown}
+                onMouseMove={handleSvcMouseMove}
+                onMouseUp={handleSvcMouseUp}
+                onMouseLeave={handleSvcMouseLeave}
+                onClickCapture={handleSvcClickCapture}
+                onWheel={handleSvcWheel}
+                onScroll={updateServiceScrollButtons}
+                className={`flex items-stretch gap-2 overflow-x-auto no-scrollbar py-0.5 px-0.5 select-none touch-pan-x ${
+                  isSvcDragging ? 'cursor-grabbing' : 'cursor-grab'
                 }`}
-            >
-              <ChevronDown className="w-4 h-4 stroke-[2.5]" />
-            </div>
-          </button>
-
-          {/* Custom Dropdown Menu */}
-          {isDropdownOpen && (
-            <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl border-2 border-emerald-200 shadow-2xl overflow-hidden py-1.5 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-              <div className="max-h-64 overflow-y-auto divide-y divide-gray-50 no-scrollbar">
+                style={{
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  msOverflowStyle: 'none',
+                }}
+              >
                 {servicesList.map((svc) => {
                   const isSelected = svc === currentService;
                   const info = getServiceIconInfo(svc);
                   const SvcIcon = info.icon;
+
                   return (
                     <button
                       key={svc}
+                      ref={(el) => {
+                        tileRefs.current[svc] = el;
+                      }}
                       type="button"
                       onClick={() => {
                         hapticFeedback('selection');
                         setIsHighlighted(false);
                         handleSelectService(svc);
                       }}
-                      className={`w-full flex items-center justify-between px-4 py-3 text-left transition-colors cursor-pointer ${isSelected
-                        ? 'bg-emerald-50 text-emerald-950 font-black'
-                        : 'hover:bg-gray-50 text-gray-800 font-bold'
-                        }`}
+                      className={`group w-[88px] sm:w-[94px] shrink-0 flex flex-col items-center justify-start text-center gap-1.5 p-2 rounded-2xl border transition-all duration-150 active:scale-95 cursor-pointer ${
+                        isSelected
+                          ? `bg-emerald-600 border-emerald-600 text-white shadow-md shadow-emerald-600/20 ${
+                              isHighlighted ? 'ring-4 ring-amber-300/80' : ''
+                            }`
+                          : 'bg-white border-gray-200/85 hover:border-emerald-300 hover:bg-emerald-50/40 text-gray-700 shadow-sm'
+                      }`}
+                      aria-pressed={isSelected}
                     >
-                      <div className="flex items-center gap-2.5 truncate">
-                        <div
-                          className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border ${isSelected
-                            ? 'bg-emerald-600 border-emerald-500 text-white shadow-xs'
-                            : `${info.bgClass} ${info.borderClass} ${info.colorClass}`
-                            }`}
-                        >
-                          <SvcIcon className="w-3.5 h-3.5" />
-                        </div>
-                        <span className="text-xs sm:text-sm truncate">{svc}</span>
+                      <div
+                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-transform duration-150 ${
+                          isSelected
+                            ? `bg-white shadow-sm ${info.colorClass}`
+                            : `border group-hover:scale-105 ${info.bgClass} ${info.borderClass} ${info.colorClass}`
+                        }`}
+                      >
+                        <SvcIcon className="w-[18px] h-[18px]" />
                       </div>
-                      {isSelected && (
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0 ml-2 stroke-[3]" />
-                      )}
+                      <span
+                        className={`text-[11px] leading-tight line-clamp-2 ${
+                          isSelected
+                            ? 'font-extrabold text-white'
+                            : 'font-bold text-gray-800 group-hover:text-emerald-800'
+                        }`}
+                      >
+                        {svc}
+                      </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
-        </div>
 
-        {/* Loading skeleton or empty state or prompt state or 2-column grid */}
-        {isLoading && shops.length === 0 ? (
-          <div className="grid grid-cols-2 gap-3">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm animate-pulse">
-                <div className="w-full h-28 bg-emerald-50/50" />
-                <div className="p-2.5 space-y-2">
-                  <div className="h-3 bg-gray-100 rounded-md w-3/4" />
-                  <div className="h-2.5 bg-gray-50 rounded-md w-1/2" />
+              {/* Right Arrow — shown only when more services exist on the right */}
+              {canScrollRight && (
+                <div className="absolute right-0 top-0 bottom-0 z-20 flex items-center pl-4 bg-gradient-to-l from-white via-white/90 to-transparent pointer-events-none">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      hapticFeedback('selection');
+                      scrollServicesBy(220);
+                    }}
+                    className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white border-2 border-white shadow-lg shadow-emerald-900/25 flex items-center justify-center active:scale-90 transition-all cursor-pointer"
+                    aria-label="পরবর্তী সার্ভিস"
+                  >
+                    <ChevronRight className="w-5 h-5 stroke-[2.75]" />
+                  </button>
                 </div>
-              </div>
-            ))}
+              )}
+            </div>
           </div>
-        ) : !currentService ? (
-          <div className="space-y-3 animate-in fade-in duration-300">
-            <div className="flex items-center justify-between px-1">
+        )}
+
+        {/* Loading skeleton or prompt state or empty state or 2-column grid */}
+        {!currentService ? (
+          <div className="space-y-2.5 animate-fade-in-up">
+            <div className="flex items-center justify-between px-0.5">
               <div className="flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-emerald-600" />
                 <h3 className="text-xs sm:text-sm font-black text-gray-900">
-                  সার্ভিস বেছে নিন
+                  কোন সার্ভিসটি নিতে চান?
                 </h3>
               </div>
+              <span className="text-[11px] font-semibold text-gray-400">
+                ট্যাপ করে বেছে নিন
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
@@ -460,30 +572,38 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
                       handleSelectService(svc);
                       triggerHighlight();
                     }}
-                    className="group relative flex items-center justify-between gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl border border-gray-200/90 bg-white hover:border-emerald-500 hover:bg-emerald-50/40 shadow-xs hover:shadow-md hover:-translate-y-0.5 text-left transition-all duration-150 active:scale-[0.98] cursor-pointer"
+                    className="group relative flex items-center justify-between gap-2.5 sm:gap-3 p-3 sm:p-3.5 rounded-2xl border border-gray-200/90 bg-white hover:border-emerald-500 hover:bg-emerald-50/40 shadow-sm hover:shadow-md hover:-translate-y-0.5 text-left transition-all duration-150 active:scale-[0.98] cursor-pointer"
                   >
                     <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                      {/* Category Tinted Icon Chip */}
                       <div
-                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border transition-all duration-200 group-hover:scale-110 shadow-xs ${info.bgClass} ${info.borderClass} ${info.colorClass}`}
+                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 border transition-all duration-200 group-hover:scale-110 shadow-sm ${info.bgClass} ${info.borderClass} ${info.colorClass}`}
                       >
                         <SvcIcon className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
-
-                      {/* Main Service Title Only (No Sub-text) */}
                       <h4 className="text-xs sm:text-[13px] font-black text-gray-900 group-hover:text-emerald-700 leading-snug line-clamp-2 transition-colors">
                         {svc}
                       </h4>
                     </div>
 
-                    {/* Click Indicator */}
-                    <div className="w-6 h-6 rounded-full bg-gray-100 group-hover:bg-emerald-600 text-gray-400 group-hover:text-white flex items-center justify-center shrink-0 transition-all duration-200 group-hover:translate-x-0.5 shadow-2xs">
+                    <div className="w-6 h-6 rounded-full bg-gray-100 group-hover:bg-emerald-600 text-gray-400 group-hover:text-white flex items-center justify-center shrink-0 transition-all duration-200 group-hover:translate-x-0.5">
                       <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
                     </div>
                   </button>
                 );
               })}
             </div>
+          </div>
+        ) : isLoading && shops.length === 0 ? (
+          <div className="grid grid-cols-2 gap-3">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm animate-pulse">
+                <div className="w-full h-28 bg-emerald-50/50" />
+                <div className="p-2.5 space-y-2">
+                  <div className="h-3 bg-gray-100 rounded-md w-3/4" />
+                  <div className="h-2.5 bg-gray-50 rounded-md w-1/2" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : filteredShops.length === 0 ? (
           <div className="py-7 px-4 text-center bg-gray-50/80 rounded-2xl border border-dashed border-gray-200 space-y-2.5">
@@ -495,7 +615,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenCustomRequest?.(currentService)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm cursor-pointer active:scale-95"
               >
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                 <span>Custom Request করুন</span>
@@ -651,7 +771,7 @@ const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, storeTypes, i
     };
   }, [shop.id, shop.ownerUserId]);
 
-  const filteredProducts = products.filter((p) => {
+  const matchedProducts = products.filter((p) => {
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -660,6 +780,10 @@ const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, storeTypes, i
       p.category?.toLowerCase().includes(q)
     );
   });
+  const filteredProducts = [
+    ...matchedProducts.filter((p) => Boolean(p.inStock)),
+    ...matchedProducts.filter((p) => !p.inStock),
+  ];
 
   // Group products by category
   const categories = Array.from(new Set(filteredProducts.map((p) => p.category || 'অন্যান্য')));
@@ -746,14 +870,18 @@ const StoreDetailModal: React.FC<StoreDetailModalProps> = ({ shop, storeTypes, i
             <>
               {/* Search */}
               {products.length > 4 && (
-                <div className="relative">
-                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="relative flex items-center bg-white rounded-2xl border-2 border-emerald-500/75 shadow-sm ring-2 ring-emerald-500/10 focus-within:border-emerald-600 focus-within:ring-emerald-500/20 transition-all">
+                  <div className="pl-2.5 pr-2 py-2 flex items-center pointer-events-none shrink-0">
+                    <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                      <Search className="w-4 h-4 stroke-[2.5]" />
+                    </div>
+                  </div>
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="পণ্য খুঁজুন..."
-                    className="w-full pl-9 pr-4 py-2.5 text-xs rounded-2xl bg-gray-50 border border-gray-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
+                    className="w-full py-3 pr-4 bg-transparent text-sm font-semibold text-gray-900 placeholder:text-gray-400 outline-none"
                   />
                 </div>
               )}

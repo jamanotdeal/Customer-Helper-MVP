@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { Shop, StoreProduct, OrderItem, Order, LocationData } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
@@ -37,7 +37,8 @@ import {
   MapPin,
   Calculator,
   Tag,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Layers,
 } from 'lucide-react';
 
@@ -60,27 +61,16 @@ export const StorePage: React.FC<StorePageProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [isCategoryDropdownOpen, setIsCategoryDropdownOpen] = useState(false);
-  const [categorySearchQuery, setCategorySearchQuery] = useState('');
-  const categoryDropdownRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Close category dropdown when clicked outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        categoryDropdownRef.current &&
-        !categoryDropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsCategoryDropdownOpen(false);
-      }
-    };
-    if (isCategoryDropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isCategoryDropdownOpen]);
+  // Horizontal category slider refs & drag/scroll state
+  const categoryScrollRef = useRef<HTMLDivElement>(null);
+  const [isCatDragging, setIsCatDragging] = useState(false);
+  const [catStartX, setCatStartX] = useState(0);
+  const [catScrollLeftStart, setCatScrollLeftStart] = useState(0);
+  const [catDragged, setCatDragged] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   // Cart state from CartContext (synced to localStorage)
   const {
@@ -182,16 +172,94 @@ export const StorePage: React.FC<StorePageProps> = ({
     };
   }, [products]);
 
-  // Filtered categories for custom dropdown search
-  const filteredDropdownCategories = useMemo(() => {
-    if (!categorySearchQuery.trim()) return categoriesWithCount;
-    const q = categorySearchQuery.toLowerCase();
-    return categoriesWithCount.filter((c) => c.name.toLowerCase().includes(q));
-  }, [categoriesWithCount, categorySearchQuery]);
+  // Update horizontal category slider arrow visibility / enabled state
+  const updateCategoryScrollButtons = useCallback(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 4);
+    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 4);
+  }, []);
 
-  // Filtered products
+  useEffect(() => {
+    updateCategoryScrollButtons();
+    const timer = setTimeout(updateCategoryScrollButtons, 150);
+    window.addEventListener('resize', updateCategoryScrollButtons);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', updateCategoryScrollButtons);
+    };
+  }, [categoriesWithCount, uncategorizedCount, updateCategoryScrollButtons]);
+
+  // Auto-scroll selected category chip into horizontal center without scrolling page
+  useEffect(() => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    const activeChip = el.querySelector('[data-active="true"]') as HTMLElement | null;
+    if (!activeChip) return;
+    const targetLeft = activeChip.offsetLeft - el.clientWidth / 2 + activeChip.offsetWidth / 2;
+    el.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+    const t = setTimeout(updateCategoryScrollButtons, 280);
+    return () => clearTimeout(t);
+  }, [selectedCategory, updateCategoryScrollButtons]);
+
+  const handleCatMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = categoryScrollRef.current;
+    if (!el || e.button !== 0) return;
+    setIsCatDragging(true);
+    setCatStartX(e.pageX - el.offsetLeft);
+    setCatScrollLeftStart(el.scrollLeft);
+    setCatDragged(false);
+  };
+
+  const handleCatMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isCatDragging) return;
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    const x = e.pageX - el.offsetLeft;
+    const walk = (x - catStartX) * 1.4;
+    if (Math.abs(walk) > 6) {
+      setCatDragged(true);
+    }
+    el.scrollLeft = catScrollLeftStart - walk;
+    updateCategoryScrollButtons();
+  };
+
+  const handleCatMouseUpOrLeave = () => {
+    setIsCatDragging(false);
+    updateCategoryScrollButtons();
+  };
+
+  const handleCatClickCapture = (e: React.MouseEvent) => {
+    if (catDragged) {
+      e.stopPropagation();
+      e.preventDefault();
+      setCatDragged(false);
+    }
+  };
+
+  const handleCatWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) {
+      el.scrollLeft += e.deltaY * 0.9;
+      updateCategoryScrollButtons();
+    }
+  };
+
+  const scrollCategoriesBy = (amount: number) => {
+    const el = categoryScrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: amount, behavior: 'smooth' });
+    setTimeout(updateCategoryScrollButtons, 280);
+  };
+
+  // Filtered products — stockout items are always ordered at the very bottom
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
+    const matched = products.filter((p) => {
       if (selectedCategory !== 'all') {
         if (selectedCategory === '__uncategorized__') {
           if (p.category && p.category.trim()) return false;
@@ -209,6 +277,9 @@ export const StorePage: React.FC<StorePageProps> = ({
       }
       return true;
     });
+    const inStock = matched.filter((p) => Boolean(p.inStock));
+    const outOfStock = matched.filter((p) => !p.inStock);
+    return [...inStock, ...outOfStock];
   }, [products, selectedCategory, searchQuery]);
 
   // Progressive slice of products for infinite scroll
@@ -379,263 +450,209 @@ export const StorePage: React.FC<StorePageProps> = ({
         </div>
       )}
 
-      {/* ── Search & Category Filter ── */}
+      {/* ── Search & Horizontal Category Slider ── */}
       <div className="space-y-3 px-1">
-        {/* Search Input */}
-        <div className="relative">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+        {/* Big & Highlighted Search Input */}
+        <div className="relative flex items-center bg-white rounded-2xl border-2 border-emerald-500/80 shadow-md shadow-emerald-600/10 ring-4 ring-emerald-500/10 hover:border-emerald-600 focus-within:border-emerald-600 focus-within:ring-emerald-500/20 focus-within:shadow-lg transition-all min-h-[52px] sm:min-h-[56px]">
+          <div className="pl-2.5 pr-2 py-2 flex items-center pointer-events-none shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shadow-2xs">
+              <Search className="w-4.5 h-4.5 stroke-[2.5]" />
+            </div>
+          </div>
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={`${shop.name}-এর পণ্য খুঁজুন...`}
-            className="w-full pl-10 pr-9 py-2.5 text-xs sm:text-sm rounded-2xl bg-white border border-gray-200/90 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 outline-none transition-all shadow-2xs"
+            className="w-full py-3.5 pr-2 bg-transparent text-sm sm:text-base font-semibold text-gray-900 placeholder:text-gray-400 placeholder:font-medium outline-none flex-1 min-w-0"
+            aria-label={`${shop.name}-এর পণ্য খুঁজুন`}
           />
-          {searchQuery && (
+          {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded-full"
+              className="p-2 mr-1.5 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+              aria-label="Clear search"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => searchInputRef.current?.focus()}
+              className="mr-2 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold transition-all shadow-xs cursor-pointer shrink-0"
+            >
+              খুঁজুন
             </button>
           )}
         </div>
 
-        {/* Custom Category Dropdown */}
+        {/* Horizontal Movable & Draggable Category Slider with Left/Right Arrows */}
         {(categoriesWithCount.length > 0 || uncategorizedCount > 0) && (
-          <div className="relative" ref={categoryDropdownRef}>
-            {/* Trigger Button */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => setIsCategoryDropdownOpen((prev) => !prev)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  setIsCategoryDropdownOpen((prev) => !prev);
-                }
-              }}
-              className={`w-full px-3.5 py-2.5 rounded-2xl border transition-all flex items-center justify-between gap-2 cursor-pointer shadow-2xs select-none ${
-                isCategoryDropdownOpen
-                  ? 'bg-emerald-50/40 border-emerald-500 ring-2 ring-emerald-500/20'
-                  : selectedCategory !== 'all'
-                  ? 'bg-emerald-50/30 border-emerald-400'
-                  : 'bg-white border-gray-200/90 hover:border-gray-300'
-              }`}
-            >
-              {/* Left Side: Icon & Selected Label */}
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div
-                  className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
-                    selectedCategory !== 'all'
-                      ? 'bg-emerald-500 text-white shadow-xs'
-                      : 'bg-emerald-50 text-emerald-600'
-                  }`}
-                >
-                  <Tag className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <span className="text-[11px] font-bold text-gray-400 shrink-0 hidden sm:inline">
-                    ক্যাটাগরি:
-                  </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-gray-900 truncate">
-                    {selectedCategory === 'all'
-                      ? 'সকল ক্যাটাগরি'
-                      : selectedCategory === '__uncategorized__'
-                      ? 'অন্যান্য / আনক্যাটাগরাইজড'
-                      : selectedCategory}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black bg-emerald-100/80 text-emerald-800 shrink-0">
-                    {selectedCategory === 'all'
-                      ? `${products.length} টি`
-                      : selectedCategory === '__uncategorized__'
-                      ? `${uncategorizedCount} টি`
-                      : `${categoriesWithCount.find((c) => c.name === selectedCategory)?.count || 0} টি`}
-                  </span>
-                </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-gray-600">
+                <Tag className="w-3.5 h-3.5 text-emerald-600" />
+                <span>ক্যাটাগরি বেছে নিন</span>
               </div>
-
-              {/* Right Side: Clear Button & Animated Chevron */}
-              <div className="flex items-center gap-1 shrink-0">
-                {selectedCategory !== 'all' && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      hapticFeedback('selection');
-                      setSelectedCategory('all');
-                      setIsCategoryDropdownOpen(false);
-                    }}
-                    className="p-1 rounded-full text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
-                    title="ক্যাটাগরি রিসেট করুন"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-                <div
-                  className={`transition-transform duration-200 text-gray-400 ${
-                    isCategoryDropdownOpen ? 'rotate-180 text-emerald-600' : ''
-                  }`}
+              {selectedCategory !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    hapticFeedback('selection');
+                    setSelectedCategory('all');
+                  }}
+                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
                 >
-                  <ChevronDown className="w-4 h-4" />
-                </div>
-              </div>
+                  সবগুলো দেখুন
+                </button>
+              )}
             </div>
 
-            {/* Dropdown Menu */}
-            {isCategoryDropdownOpen && (
-              <div className="absolute top-full left-0 right-0 mt-2 z-50 bg-white/95 backdrop-blur-md rounded-2xl border border-gray-100 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 p-2 space-y-1.5">
-                {/* Search in dropdown if more than 5 categories */}
-                {categoriesWithCount.length > 5 && (
-                  <div className="relative px-1 pt-1 pb-1">
-                    <Search className="w-3.5 h-3.5 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={categorySearchQuery}
-                      onChange={(e) => setCategorySearchQuery(e.target.value)}
-                      placeholder="ক্যাটাগরি খুঁজুন..."
-                      autoFocus
-                      className="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-gray-50 border border-gray-200 focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none transition-all"
-                    />
-                    {categorySearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setCategorySearchQuery('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                )}
+            <div className="relative flex items-center gap-1.5">
+              {/* Left Arrow Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback('selection');
+                  scrollCategoriesBy(-200);
+                }}
+                disabled={!canScrollLeft}
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-all shadow-2xs ${
+                  canScrollLeft
+                    ? 'bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-400 active:scale-90 cursor-pointer'
+                    : 'bg-gray-50 border-gray-200/70 text-gray-300 cursor-default'
+                }`}
+                aria-label="পূর্ববর্তী ক্যাটাগরি"
+              >
+                <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+              </button>
 
-                <div className="max-h-64 overflow-y-auto space-y-1 overscroll-contain pr-0.5">
-                  {/* Option: All Categories */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hapticFeedback('selection');
-                      setSelectedCategory('all');
-                      setIsCategoryDropdownOpen(false);
-                      setCategorySearchQuery('');
-                    }}
-                    className={`w-full px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+              {/* Draggable & Touch-Swipeable Category Track */}
+              <div
+                ref={categoryScrollRef}
+                onMouseDown={handleCatMouseDown}
+                onMouseMove={handleCatMouseMove}
+                onMouseUp={handleCatMouseUpOrLeave}
+                onMouseLeave={handleCatMouseUpOrLeave}
+                onClickCapture={handleCatClickCapture}
+                onWheel={handleCatWheel}
+                onScroll={updateCategoryScrollButtons}
+                className={`flex-1 flex items-center gap-2 overflow-x-auto no-scrollbar py-1 px-0.5 select-none touch-pan-x ${
+                  isCatDragging ? 'cursor-grabbing' : 'cursor-grab'
+                }`}
+                style={{
+                  WebkitOverflowScrolling: 'touch',
+                  scrollbarWidth: 'none',
+                  msOverflowStyle: 'none',
+                }}
+              >
+                {/* All Categories Pill */}
+                <button
+                  type="button"
+                  data-active={selectedCategory === 'all' ? 'true' : 'false'}
+                  onClick={() => {
+                    hapticFeedback('selection');
+                    setSelectedCategory('all');
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer active:scale-95 ${
+                    selectedCategory === 'all'
+                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25'
+                      : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-400 hover:bg-emerald-50/50'
+                  }`}
+                >
+                  <span>সকল</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
                       selectedCategory === 'all'
-                        ? 'bg-emerald-50 text-emerald-900 font-black shadow-2xs'
-                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                        ? 'bg-white/20 text-white'
+                        : 'bg-gray-100 text-gray-600'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-sm">📂</span>
-                      <span className="truncate">সকল ক্যাটাগরি</span>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                    {products.length}
+                  </span>
+                </button>
+
+                {/* Individual Category Pills */}
+                {categoriesWithCount.map((cat) => {
+                  const isSelected = selectedCategory === cat.name;
+                  return (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      data-active={isSelected ? 'true' : 'false'}
+                      onClick={() => {
+                        hapticFeedback('selection');
+                        setSelectedCategory(cat.name);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer active:scale-95 ${
+                        isSelected
+                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25'
+                          : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-400 hover:bg-emerald-50/50'
+                      }`}
+                    >
+                      <span>{cat.name}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                          selectedCategory === 'all'
-                            ? 'bg-emerald-200/80 text-emerald-900'
-                            : 'bg-gray-100 text-gray-600'
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                          isSelected
+                            ? 'bg-white/20 text-white'
+                            : 'bg-emerald-50 text-emerald-700'
                         }`}
                       >
-                        {products.length}
+                        {cat.count}
                       </span>
-                      {selectedCategory === 'all' && (
-                        <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                      )}
-                    </div>
+                    </button>
+                  );
+                })}
+
+                {/* Uncategorized Pill */}
+                {uncategorizedCount > 0 && (
+                  <button
+                    type="button"
+                    data-active={selectedCategory === '__uncategorized__' ? 'true' : 'false'}
+                    onClick={() => {
+                      hapticFeedback('selection');
+                      setSelectedCategory('__uncategorized__');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold whitespace-nowrap shrink-0 transition-all cursor-pointer active:scale-95 ${
+                      selectedCategory === '__uncategorized__'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm shadow-emerald-600/25'
+                        : 'bg-white text-gray-700 border-gray-200 hover:border-emerald-400 hover:bg-emerald-50/50'
+                    }`}
+                  >
+                    <span>অন্যান্য</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        selectedCategory === '__uncategorized__'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {uncategorizedCount}
+                    </span>
                   </button>
-
-                  <div className="border-t border-gray-100 my-1" />
-
-                  {/* Option list: Categories */}
-                  {filteredDropdownCategories.length === 0 && categorySearchQuery ? (
-                    <div className="py-4 text-center text-xs text-gray-400">
-                      কোনো ক্যাটাগরি পাওয়া যায়নি
-                    </div>
-                  ) : (
-                    filteredDropdownCategories.map((cat) => {
-                      const isSelected = selectedCategory === cat.name;
-                      return (
-                        <button
-                          key={cat.name}
-                          type="button"
-                          onClick={() => {
-                            hapticFeedback('selection');
-                            setSelectedCategory(cat.name);
-                            setIsCategoryDropdownOpen(false);
-                            setCategorySearchQuery('');
-                          }}
-                          className={`w-full px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-emerald-50 text-emerald-900 font-black shadow-2xs'
-                              : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-sm">🏷️</span>
-                            <span className="truncate">{cat.name}</span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                                isSelected
-                                  ? 'bg-emerald-200/80 text-emerald-900'
-                                  : 'bg-gray-100 text-gray-600'
-                              }`}
-                            >
-                              {cat.count}
-                            </span>
-                            {isSelected && (
-                              <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-
-                  {/* Option: Uncategorized */}
-                  {uncategorizedCount > 0 &&
-                    (!categorySearchQuery ||
-                      'অন্যান্য আনক্যাটাগরাইজড'.includes(categorySearchQuery.toLowerCase())) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          hapticFeedback('selection');
-                          setSelectedCategory('__uncategorized__');
-                          setIsCategoryDropdownOpen(false);
-                          setCategorySearchQuery('');
-                        }}
-                        className={`w-full px-3 py-2.5 rounded-xl text-left text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
-                          selectedCategory === '__uncategorized__'
-                            ? 'bg-emerald-50 text-emerald-900 font-black shadow-2xs'
-                            : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm">📦</span>
-                          <span className="truncate">অন্যান্য / আনক্যাটাগরাইজড</span>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                              selectedCategory === '__uncategorized__'
-                                ? 'bg-emerald-200/80 text-emerald-900'
-                                : 'bg-gray-100 text-gray-600'
-                            }`}
-                          >
-                            {uncategorizedCount}
-                          </span>
-                          {selectedCategory === '__uncategorized__' && (
-                            <Check className="w-4 h-4 text-emerald-600 shrink-0" />
-                          )}
-                        </div>
-                      </button>
-                    )}
-                </div>
+                )}
               </div>
-            )}
+
+              {/* Right Arrow Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  hapticFeedback('selection');
+                  scrollCategoriesBy(200);
+                }}
+                disabled={!canScrollRight}
+                className={`w-8 h-8 rounded-xl border flex items-center justify-center shrink-0 transition-all shadow-2xs ${
+                  canScrollRight
+                    ? 'bg-white border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:border-emerald-400 active:scale-90 cursor-pointer'
+                    : 'bg-gray-50 border-gray-200/70 text-gray-300 cursor-default'
+                }`}
+                aria-label="পরবর্তী ক্যাটাগরি"
+              >
+                <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+              </button>
+            </div>
           </div>
         )}
       </div>

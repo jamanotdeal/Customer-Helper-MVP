@@ -11,6 +11,7 @@ import {
   calculateDistanceKm,
   resolveBaseDeliveryFee,
 } from '@/lib/pricing';
+import { getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import { useModal } from '../CustomModal';
 import {
   X,
@@ -549,7 +550,7 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       baseDeliveryCollected += Math.max(0, resolvedDeliveryWithCustom - orderCustomStoreFee);
 
       shopOrders.forEach((so) => {
-        const price = so.price || 0;
+        const price = getShopOrderEffectivePrice(so, o);
         if (price <= 0) return;
         totalStoreOrdersAmount += price;
 

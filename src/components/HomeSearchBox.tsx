@@ -155,6 +155,7 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
   const [addedProductId, setAddedProductId] = useState<string | null>(null);
   const [variantModalProduct, setVariantModalProduct] = useState<StoreProduct | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const { addToCart } = useCart();
 
@@ -354,14 +355,17 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
 
   return (
     <div ref={containerRef} className={`relative w-full ${isOpen && cleanQuery.length > 0 ? 'z-40' : 'z-20'}`}>
-      {/* ── Search Input Box ── */}
-      <div className="relative flex items-center bg-white rounded-2xl border border-gray-200/90 shadow-xs hover:border-emerald-500 focus-within:border-emerald-600 focus-within:ring-3 focus-within:ring-emerald-500/10 transition-all">
-        <div className="pl-3.5 pr-2 py-3 flex items-center pointer-events-none text-emerald-600">
-          <Search className="w-4 h-4" />
+      {/* ── Search Input Box (Matches StorePage Search Box) ── */}
+      <div className="relative flex items-center bg-white rounded-2xl border-2 border-emerald-500/80 shadow-md shadow-emerald-600/10 ring-4 ring-emerald-500/10 hover:border-emerald-600 focus-within:border-emerald-600 focus-within:ring-emerald-500/20 focus-within:shadow-lg transition-all min-h-[52px] sm:min-h-[56px]">
+        <div className="pl-2.5 pr-2 py-2 flex items-center pointer-events-none shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-600 flex items-center justify-center shadow-sm">
+            <Search className="w-[18px] h-[18px] stroke-[2.5]" />
+          </div>
         </div>
 
         <div className="relative flex-1 flex items-center min-w-0">
           <input
+            ref={searchInputRef}
             type="text"
             value={query}
             onChange={(e) => {
@@ -377,47 +381,45 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
                 if (query.trim().length > 0) setIsOpen(true);
               }
             }}
-            className="w-full py-2.5 pr-3 bg-transparent text-xs sm:text-sm font-medium text-gray-900 outline-none z-10"
+            className="w-full py-3.5 pr-2 bg-transparent text-sm sm:text-base font-semibold text-gray-900 outline-none flex-1 min-w-0 z-10"
             aria-label="পণ্য বা সার্ভিস খুঁজুন"
           />
 
           {!query && (
-            <div className="absolute inset-0 flex items-center pointer-events-none overflow-hidden select-none pr-3">
+            <div className="absolute inset-0 flex items-center pointer-events-none overflow-hidden select-none pr-2">
               <div
-                className={`flex items-center gap-1.5 text-xs sm:text-sm text-gray-400 truncate transition-all duration-350 ease-out transform ${
-                  fadeAnim ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-2'
+                className={`flex items-center gap-1.5 text-sm sm:text-[15px] text-gray-500 truncate transition-all duration-300 ease-out transform ${
+                  fadeAnim ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1.5'
                 }`}
               >
-                <span className="text-gray-400 shrink-0">খুঁজুন:</span>
-                <span className="font-semibold text-emerald-700/90 truncate">
+                <span className="text-gray-400 font-medium shrink-0">খুঁজুন:</span>
+                <span className="font-bold text-emerald-700 truncate">
                   &ldquo;{servicesList[serviceIndex] || 'সার্ভিস'}&rdquo;
                 </span>
-                <span className="text-gray-400/80 hidden sm:inline font-normal shrink-0">বা পণ্য...</span>
+                <span className="text-gray-400 hidden sm:inline font-normal shrink-0">বা পণ্য...</span>
               </div>
             </div>
           )}
         </div>
 
-        {query.trim().length > 0 && (
+        {query ? (
           <button
             type="button"
             onClick={handleClear}
-            className="p-2 text-gray-400 hover:text-gray-600 transition-colors cursor-pointer mr-1 z-20"
+            className="p-2 mr-1.5 rounded-xl text-gray-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0 z-20"
             aria-label="Clear search"
           >
             <X className="w-4 h-4" />
           </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => searchInputRef.current?.focus()}
+            className="mr-2 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-extrabold transition-all shadow-sm cursor-pointer shrink-0 z-20"
+          >
+            খুঁজুন
+          </button>
         )}
-
-        <button
-          type="button"
-          onClick={() => {
-            if (query.trim().length > 0) setIsOpen(true);
-          }}
-          className="mr-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 z-20"
-        >
-          খুঁজুন
-        </button>
       </div>
 
       {/* ── Search Results Dropdown (Clean, fast & max 5-7 best-matched items) ── */}

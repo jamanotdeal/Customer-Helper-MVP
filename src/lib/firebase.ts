@@ -83,7 +83,7 @@ import {
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
-import { getItemQuantityNum } from './itemUtils';
+import { getShopOrderEffectivePrice, getOrderStoreFallbackPrice } from './itemUtils';
 import { detectClientOrderContext } from './clientPlatform';
 import {
   DEFAULT_HELPER_LABEL,
@@ -7461,7 +7461,8 @@ class FallbackStore {
     this.shopOrders.forEach((so) => {
       if (so.status === 'CANCELED' || (so.status as string) === 'CANCELLED') return;
       if (so.parentOrderId) ordersWithValidShopOrders.add(so.parentOrderId);
-      const price = so.price || 0;
+      const parentOrder = this.orders.get(so.parentOrderId);
+      const price = getShopOrderEffectivePrice(so, parentOrder);
       if (price <= 0) return;
 
       // It counts for the helper it is assigned to, and for the helper who
@@ -7473,7 +7474,6 @@ class FallbackStore {
       if (deliverer && deliverer !== so.helperId) owners.push(tallies.get(deliverer)!);
       if (owners.length === 0) return;
 
-      const parentOrder = this.orders.get(so.parentOrderId);
       if (!parentOrder || !isDelivered(parentOrder)) return;
       const parentUnpaid = !isOrderPaid(parentOrder);
 
@@ -7637,23 +7637,12 @@ class FallbackStore {
         parentOrder?.status === 'DELIVERED' ||
         (parentOrder?.status as string) === 'COMPLETED';
 
-      let price = 0;
-      if (so.price && Number(so.price) > 0) {
-        price = Number(so.price);
-      } else if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-        price = so.itemsWithPrice.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-      } else if (parentOrder?.items && parentOrder.items.length > 0) {
-        const storeItems = parentOrder.items.filter(
-          (it) => it.storeId === targetShopId || it.storeId === storeUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          price = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (parentOrder.shopId === targetShopId || parentOrder.shopId === storeUserId) {
-          price = parentOrder.productCost || 0;
-        }
-      } else if (parentOrder && (parentOrder.shopId === targetShopId || parentOrder.shopId === storeUserId)) {
-        price = parentOrder.productCost || 0;
-      }
+      const price = getShopOrderEffectivePrice(so, parentOrder, {
+        effectiveShopId,
+        targetShopId,
+        storeUserId,
+        storeName,
+      });
 
       if (isCanceled) {
         canceledOrders++;
@@ -7701,19 +7690,12 @@ class FallbackStore {
         const isCanceled = mo.status === 'CANCELED' || (mo.status as string) === 'CANCELLED';
         const isCompleted = mo.status === 'DELIVERED' || (mo.status as string) === 'COMPLETED';
 
-        let price = 0;
-        if (mo.items && mo.items.length > 0) {
-          const storeItems = mo.items.filter(
-            (it) => it.storeId === targetShopId || it.storeId === storeUserId || (storeName && it.storeName === storeName)
-          );
-          if (storeItems.length > 0) {
-            price = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-          } else if (mo.shopId === targetShopId || mo.shopId === storeUserId) {
-            price = mo.productCost || 0;
-          }
-        } else if (mo.shopId === targetShopId || mo.shopId === storeUserId) {
-          price = mo.productCost || 0;
-        }
+        const price = getOrderStoreFallbackPrice(mo, {
+          effectiveShopId,
+          targetShopId,
+          storeUserId,
+          storeName,
+        });
 
         // If this order has 0 items for this store and shopId doesn't match, skip it
         if (price === 0 && mo.shopId !== targetShopId && mo.shopId !== storeUserId) {
@@ -8033,23 +8015,12 @@ class FallbackStore {
     storeShopOrders.forEach((so) => {
       const parent = this.orders.get(so.parentOrderId);
 
-      let gross = 0;
-      if (so.price && Number(so.price) > 0) {
-        gross = Number(so.price);
-      } else if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-        gross = so.itemsWithPrice.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-      } else if (parent?.items && parent.items.length > 0) {
-        const storeItems = parent.items.filter(
-          (it) => it.storeId === effectiveShopId || it.storeId === targetShopId || it.storeId === targetUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          gross = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (parent.shopId === effectiveShopId || parent.shopId === targetShopId || parent.shopId === targetUserId) {
-          gross = parent.productCost || 0;
-        }
-      } else if (parent && (parent.shopId === effectiveShopId || parent.shopId === targetShopId || parent.shopId === targetUserId)) {
-        gross = parent.productCost || 0;
-      }
+      const gross = getShopOrderEffectivePrice(so, parent, {
+        effectiveShopId,
+        targetShopId,
+        storeUserId: targetUserId,
+        storeName,
+      });
 
       const comm = Math.round(gross * (commissionRate / 100));
       const net = Math.max(0, gross - comm);
@@ -8063,19 +8034,12 @@ class FallbackStore {
     });
 
     storeOrders.forEach((o) => {
-      let gross = 0;
-      if (o.items && o.items.length > 0) {
-        const storeItems = o.items.filter(
-          (it) => it.storeId === effectiveShopId || it.storeId === targetShopId || it.storeId === targetUserId || (storeName && it.storeName === storeName)
-        );
-        if (storeItems.length > 0) {
-          gross = storeItems.reduce((sum, it) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (o.shopId === effectiveShopId || o.shopId === targetShopId || o.shopId === targetUserId) {
-          gross = o.productCost || 0;
-        }
-      } else if (o.shopId === effectiveShopId || o.shopId === targetShopId || o.shopId === targetUserId) {
-        gross = o.productCost || 0;
-      }
+      const gross = getOrderStoreFallbackPrice(o, {
+        effectiveShopId,
+        targetShopId,
+        storeUserId: targetUserId,
+        storeName,
+      });
 
       const comm = Math.round(gross * (commissionRate / 100));
       const net = Math.max(0, gross - comm);

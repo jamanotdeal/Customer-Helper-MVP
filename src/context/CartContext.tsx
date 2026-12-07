@@ -178,9 +178,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const idx = prev.findIndex((i) => i.id === item.id);
       if (idx >= 0) {
         const updated = [...prev];
+        const newQty = (updated[idx].quantity || 1) + (item.quantity || 1);
         updated[idx] = {
           ...updated[idx],
-          quantity: (updated[idx].quantity || 1) + (item.quantity || 1),
+          quantity: newQty,
+          qty: String(newQty),
         };
         return updated;
       }

@@ -4,7 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Shop, Order, ShopOrder, WithdrawalRequest, Wallet, WalletTransaction } from '@/types';
 import { fallbackStore, db, cleanForFirestore } from '@/lib/firebase';
 import { matchesAnyField } from '@/lib/searchUtils';
-import { getItemQuantityNum } from '@/lib/itemUtils';
+import { getShopOrderEffectivePrice, getOrderStoreFallbackPrice } from '@/lib/itemUtils';
 import { doc, setDoc, collection, query, where, limit } from 'firebase/firestore';
 import { getDocs } from '@/lib/firestoreMetered';
 import { useModal } from '../CustomModal';
@@ -342,21 +342,11 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
       const isDelivered = parent?.status === 'DELIVERED' || (parent?.status as string) === 'COMPLETED' || so.status === 'DELIVERED' || so.status === 'HANDOVER';
       const isHandover = so.status === 'HANDOVER';
 
-      let grossPrice = 0;
-      if (so.price && Number(so.price) > 0) {
-        grossPrice = Number(so.price);
-      } else if (so.itemsWithPrice && so.itemsWithPrice.length > 0) {
-        grossPrice = so.itemsWithPrice.reduce((sum: number, it: any) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-      } else if (parent?.items && parent.items.length > 0) {
-        const storeItems = parent.items.filter((it) => it.storeId === shop.id || it.storeId === storeUserId || (shop.name && it.storeName === shop.name));
-        if (storeItems.length > 0) {
-          grossPrice = storeItems.reduce((sum: number, it: any) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-        } else if (parent.shopId === shop.id || parent.shopId === storeUserId) {
-          grossPrice = parent.productCost || 0;
-        }
-      } else if (parent && (parent.shopId === shop.id || parent.shopId === storeUserId)) {
-        grossPrice = parent.productCost || 0;
-      }
+      const grossPrice = getShopOrderEffectivePrice(so, parent, {
+        targetShopId: shop.id,
+        storeUserId,
+        storeName: shop.name,
+      });
 
       const comm = Math.round(grossPrice * (commissionRate / 100));
       const net = Math.max(0, grossPrice - comm);
@@ -406,17 +396,11 @@ export const AdminStoreDisbursementModal: React.FC<AdminStoreDisbursementModalPr
         const isCanceled = po.status === 'CANCELED' || (po.status as string) === 'CANCELLED';
         const isDelivered = po.status === 'DELIVERED' || (po.status as string) === 'COMPLETED';
 
-        let grossPrice = 0;
-        if (po.items && po.items.length > 0) {
-          const storeItems = po.items.filter((it) => it.storeId === shop.id || it.storeId === storeUserId || (shop.name && it.storeName === shop.name));
-          if (storeItems.length > 0) {
-            grossPrice = storeItems.reduce((sum: number, it: any) => sum + ((Number(it.price) || 0) * getItemQuantityNum(it)), 0);
-          } else if (po.shopId === shop.id || po.shopId === storeUserId) {
-            grossPrice = po.productCost || 0;
-          }
-        } else if (po.shopId === shop.id || po.shopId === storeUserId) {
-          grossPrice = po.productCost || 0;
-        }
+        const grossPrice = getOrderStoreFallbackPrice(po, {
+          targetShopId: shop.id,
+          storeUserId,
+          storeName: shop.name,
+        });
 
         const comm = Math.round(grossPrice * (commissionRate / 100));
         const net = Math.max(0, grossPrice - comm);

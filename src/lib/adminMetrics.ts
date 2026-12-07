@@ -1,4 +1,5 @@
 import type { Order, Shop, ShopOrder, UserProfile, WithdrawalRequest } from '@/types';
+import { getShopOrderEffectivePrice, getOrderStoreFallbackPrice } from '@/lib/itemUtils';
 
 /**
  * Aggregations behind the admin panel's lists.
@@ -226,13 +227,21 @@ export function computeShopMetrics(
         rejected++;
       } else if (isCompleted) {
         completed++;
-        const price = so.price && so.price > 0 ? so.price : parentOrder?.productCost || 0;
+        const price = getShopOrderEffectivePrice(so, parentOrder, {
+          targetShopId,
+          storeUserId,
+          storeName: s.name,
+        });
         totalSales += price;
         deliveredSales += price;
         if (isSameDay(parentOrder?.deliveredAt || so.updatedAt || so.createdAt)) todaySales += price;
       } else {
         running++;
-        totalSales += so.price || 0;
+        totalSales += getShopOrderEffectivePrice(so, parentOrder, {
+          targetShopId,
+          storeUserId,
+          storeName: s.name,
+        });
       }
     });
 
@@ -243,13 +252,21 @@ export function computeShopMetrics(
         rejected++;
       } else if (mo.status === 'DELIVERED') {
         completed++;
-        const price = mo.productCost || 0;
+        const price = getOrderStoreFallbackPrice(mo, {
+          targetShopId,
+          storeUserId,
+          storeName: s.name,
+        });
         totalSales += price;
         deliveredSales += price;
         if (isSameDay(mo.deliveredAt || mo.createdAt)) todaySales += price;
       } else {
         running++;
-        totalSales += mo.productCost || 0;
+        totalSales += getOrderStoreFallbackPrice(mo, {
+          targetShopId,
+          storeUserId,
+          storeName: s.name,
+        });
       }
     });
 
