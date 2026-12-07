@@ -7,13 +7,8 @@ import { detectClientOrderContext } from '@/lib/clientPlatform';
 import { isNativeApp } from '@/lib/native';
 import {
   X,
-  Sparkles,
   Smartphone,
   ExternalLink,
-  Zap,
-  Bell,
-  MapPin,
-  CheckCircle2,
 } from 'lucide-react';
 import Image from 'next/image';
 
@@ -224,11 +219,17 @@ export const PwaSmartPrompt: React.FC = () => {
     return null;
   }
 
+  const DEFAULT_INSTALL_DESCRIPTION = 'আরও ভালো ও দ্রুত সার্ভিসের জন্য অ্যাপটি ইনস্টল করুন।';
+  const LEGACY_VERBOSE_DESCRIPTION =
+    'আরও দ্রুত আপডেট, ভালো সার্ভিস এবং লাইভ ট্র্যাকিংয়ের জন্য আপনার ফোনে জামানত অ্যাপ ইনস্টল করুন!';
+  const rawDescription = pricingSettings.pwaInstallPromptDescription?.trim();
+
   const modalTitle =
     pricingSettings.pwaInstallPromptTitle?.trim() || 'Jamanot Android অ্যাপ ইনস্টল করুন';
   const modalDescription =
-    pricingSettings.pwaInstallPromptDescription?.trim() ||
-    'ওয়েবসাইটের চেয়ে অনেক দ্রুত, সহজ ও ঝামেলামুক্ত অভিজ্ঞতার জন্য আপনার Android ফোনে অফিসিয়াল Jamanot অ্যাপ ব্যবহার করুন!';
+    !rawDescription || rawDescription === LEGACY_VERBOSE_DESCRIPTION
+      ? DEFAULT_INSTALL_DESCRIPTION
+      : rawDescription;
   const installBtnText =
     pricingSettings.pwaInstallButtonText?.trim() || 'Play Store থেকে ইনস্টল করুন';
 
@@ -293,50 +294,6 @@ export const PwaSmartPrompt: React.FC = () => {
             </h3>
             <p className="text-xs text-gray-600 mt-1 leading-relaxed font-medium">
               {modalDescription}
-            </p>
-          </div>
-        </div>
-
-        {/* Why App is Better — Clear Value Points */}
-        <div className="rounded-2xl bg-gradient-to-br from-emerald-50/90 via-teal-50/50 to-white border border-emerald-200/80 p-3.5 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-black text-emerald-900">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-            <span>ব্রাউজারের বদলে অ্যাপ ব্যবহারের সুবিধা:</span>
-          </div>
-          <div className="space-y-1.5 text-[11px] sm:text-xs text-gray-700 font-semibold">
-            <div className="flex items-start gap-2">
-              <Zap className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>ব্রাউজার ছাড়াই ১ ট্যাপে সুপার-ফাস্ট লোডিং ও সহজ অর্ডার</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <Bell className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>অর্ডার ও রাইডারের লাইভ আপডেট সাথে সাথে নোটিফিকেশনে পান</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <MapPin className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>বারবার লগইন ও লোকেশন সেট করার ঝামেলা ছাড়াই নির্ভুল ডেলিভারি</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Clear Step-by-Step Guide */}
-        <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-[11px] font-black text-slate-800">
-            <Smartphone className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>সহজ নির্দেশিকা (কিভাবে ব্যবহার করবেন):</span>
-          </div>
-          <div className="space-y-1 text-[11px] text-slate-600 font-medium leading-relaxed">
-            <p className="flex items-start gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>
-                <strong>নতুন হলে:</strong> নিচের কালো বাটনে চাপ দিয়ে Play Store থেকে <strong>Install</strong> করুন।
-              </span>
-            </p>
-            <p className="flex items-start gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-              <span>
-                <strong>আগেই ইনস্টল থাকলে:</strong> <strong>&ldquo;সরাসরি অ্যাপে খুলুন&rdquo;</strong> বাটনে ট্যাপ করুন।
-              </span>
             </p>
           </div>
         </div>

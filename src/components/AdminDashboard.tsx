@@ -364,7 +364,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [pwaInstallPromptEnabled, setPwaInstallPromptEnabled] = useState<boolean>(true);
   const [manualAuthEnabled, setManualAuthEnabled] = useState<boolean>(fallbackStore.pricingSettings?.manualAuthEnabled === true);
   const [pwaInstallPromptTitle, setPwaInstallPromptTitle] = useState<string>('Install Jamanot App');
-  const [pwaInstallPromptDescription, setPwaInstallPromptDescription] = useState<string>('আরও দ্রুত আপডেট, ভালো সার্ভিস এবং লাইভ ট্র্যাকিংয়ের জন্য আপনার ফোনে জামানত অ্যাপ ইনস্টল করুন!');
+  const [pwaInstallPromptDescription, setPwaInstallPromptDescription] = useState<string>('আরও ভালো ও দ্রুত সার্ভিসের জন্য অ্যাপটি ইনস্টল করুন।');
   const [pwaInstallButtonText, setPwaInstallButtonText] = useState<string>('Install Jamanot');
 
   // In-App Browser (Facebook/Messenger) Prompt Admin Controls
@@ -1176,7 +1176,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       setPwaInstallPromptTitle(settings.pwaInstallPromptTitle || 'Install Jamanot App');
       setPwaInstallPromptDescription(
         settings.pwaInstallPromptDescription ||
-        'আরও দ্রুত আপডেট, ভালো সার্ভিস এবং লাইভ ট্র্যাকিংয়ের জন্য আপনার ফোনে জামানত অ্যাপ ইনস্টল করুন!'
+        'আরও ভালো ও দ্রুত সার্ভিসের জন্য অ্যাপটি ইনস্টল করুন।'
       );
       setPwaInstallButtonText(settings.pwaInstallButtonText || 'Install Jamanot');
       setInAppBrowserPromptEnabled(settings.inAppBrowserPromptEnabled !== false);
@@ -8645,7 +8645,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <textarea
                   value={pwaInstallPromptDescription}
                   onChange={(e) => setPwaInstallPromptDescription(e.target.value)}
-                  placeholder="আরও দ্রুত আপডেট, ভালো সার্ভিস এবং লাইভ ট্র্যাকিংয়ের জন্য আপনার ফোনে জামানত অ্যাপ ইনস্টল করুন!"
+                  placeholder="আরও ভালো ও দ্রুত সার্ভিসের জন্য অ্যাপটি ইনস্টল করুন।"
                   rows={2}
                   className="w-full p-3.5 rounded-2xl border border-gray-200 bg-white text-xs font-medium outline-none focus:border-indigo-600 leading-relaxed font-sans"
                 />
