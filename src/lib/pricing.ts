@@ -456,6 +456,26 @@ export function getCoinsForService(service?: string, settings: PricingSettings =
 
 
 /**
+ * Rounds distance in km up to the next whole kilometer (e.g. 0.1 -> 1, 2.3 -> 3, 2.7 -> 3),
+ * returning 0 when there is no distance/GPS. Normalizes to 2 decimals first to avoid float noise.
+ */
+export function roundDistanceKm(km: number): number {
+  const val = Math.max(0, Number(km) || 0);
+  if (val <= 0) return 0;
+  return Math.ceil(Math.round(val * 100) / 100);
+}
+
+/**
+ * Rounds weight in kg up to the next whole kilogram (e.g. 0.1 -> 1, 2.3 -> 3, 2.7 -> 3),
+ * returning 0 when weight is unset/zero. Normalizes to 2 decimals first to avoid float noise.
+ */
+export function roundWeightKg(kg: number): number {
+  const val = Math.max(0, Number(kg) || 0);
+  if (val <= 0) return 0;
+  return Math.ceil(Math.round(val * 100) / 100);
+}
+
+/**
  * Calculates estimated delivery fee based on distance, product weight, return option, product price, base price, and discount.
  */
 export function calculateEstimatedFee(
@@ -475,8 +495,8 @@ export function calculateEstimatedFee(
   const returnPercent = settings.feeCalculatorReturnPercent ?? 20;
   const minFee = settings.feeCalculatorMinFee ?? 25;
 
-  const distanceKm = Math.max(0, Number(params.distanceKm) || 0);
-  const weightKg = Math.max(0, Number(params.weightKg) || 0);
+  const distanceKm = roundDistanceKm(Number(params.distanceKm) || 0);
+  const weightKg = roundWeightKg(Number(params.weightKg) || 0);
   const productPrice = Math.max(0, Number(params.productPrice) || 0);
 
   const distanceFee = Math.round(distanceKm * perKmRate);
@@ -543,7 +563,7 @@ export function calculateEstimatedFee(
  * double-count those fees when the summary adds them on top of `deliveryFee`.
  */
 export function resolveBaseDeliveryFee(
-  order: Pick<Order, 'deliveryFee' | 'isFreeDelivery' | 'feeAdjustment'> | null | undefined,
+  order: Pick<Order, 'deliveryFee' | 'isFreeDelivery' | 'feeAdjustment' | 'status'> | null | undefined,
   computedDeliverySubtotal: number,
   processingFee: number = 0,
   returnFee: number = 0,
@@ -551,18 +571,20 @@ export function resolveBaseDeliveryFee(
 ): number {
   if (!order || order.isFreeDelivery) return 0;
 
-  const rawDeliveryFee = Number(order.deliveryFee) || 0;
+  const rawDeliveryFee = Math.max(0, Number(order.deliveryFee) || 0);
   const subtotal = Math.max(0, Number(computedDeliverySubtotal) || 0);
   const proc = Math.max(0, Number(processingFee) || 0);
   const ret = Math.max(0, Number(returnFee) || 0);
 
+  if (order.feeAdjustment?.status === 'APPROVED') {
+    const adjusted = Number(order.feeAdjustment.amount);
+    return Math.max(0, !isNaN(adjusted) ? adjusted : rawDeliveryFee);
+  }
+
   const isPollutedTotalFee =
-    !order.feeAdjustment &&
-    (
-      (proc > 0 && rawDeliveryFee === subtotal + proc) ||
-      (ret > 0 && rawDeliveryFee === subtotal + ret) ||
-      ((proc > 0 || ret > 0) && rawDeliveryFee === subtotal + proc + ret)
-    );
+    (proc > 0 && rawDeliveryFee === subtotal + proc) ||
+    (ret > 0 && rawDeliveryFee === subtotal + ret) ||
+    ((proc > 0 || ret > 0) && rawDeliveryFee === subtotal + proc + ret);
 
   if (isPollutedTotalFee) {
     return subtotal;
@@ -572,7 +594,11 @@ export function resolveBaseDeliveryFee(
     return rawDeliveryFee;
   }
 
-  return Math.max(rawDeliveryFee, subtotal);
+  if (order.status === 'DELIVERED' && rawDeliveryFee > 0) {
+    return rawDeliveryFee;
+  }
+
+  return subtotal > 0 ? subtotal : rawDeliveryFee;
 }
 
 /**
@@ -710,6 +736,78 @@ export function calculateDistanceKm(
     Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
+}
+
+/**
+ * Resolves the canonical order distance in km across pickup/store and delivery coordinates
+ * (or the helper-set manual approximateDistanceKm), rounding any positive distance up to the
+ * next whole kilometer (e.g. 0.1 -> 1, 2.3 -> 3, 2.7 -> 3).
+ */
+export function resolveOrderDistanceKm(
+  order?: Pick<Order, 'approximateDistanceKm' | 'pickupLocation' | 'deliveryLocation' | 'items' | 'shopId' | 'selectedShopIds'> | null,
+  shopOrders: ShopOrder[] = [],
+  shops?: Map<string, Shop> | Shop[]
+): { rawDistanceKm: number; distanceKm: number; source: 'manual' | 'gps' | 'none' } {
+  if (!order) {
+    return { rawDistanceKm: 0, distanceKm: 0, source: 'none' };
+  }
+
+  if (order.approximateDistanceKm && order.approximateDistanceKm > 0) {
+    const rounded = roundDistanceKm(order.approximateDistanceKm);
+    return {
+      rawDistanceKm: Math.round(order.approximateDistanceKm * 100) / 100,
+      distanceKm: rounded,
+      source: 'manual',
+    };
+  }
+
+  const dLat = order.deliveryLocation?.lat;
+  const dLng = order.deliveryLocation?.lng;
+  if (typeof dLat !== 'number' || isNaN(dLat) || typeof dLng !== 'number' || isNaN(dLng)) {
+    return { rawDistanceKm: 0, distanceKm: 0, source: 'none' };
+  }
+
+  let maxDist = 0;
+  const p = order.pickupLocation;
+  if (typeof p?.lat === 'number' && !isNaN(p.lat) && typeof p?.lng === 'number' && !isNaN(p.lng)) {
+    maxDist = calculateDistanceKm(p.lat, p.lng, dLat, dLng);
+  }
+
+  if (shops) {
+    const storeIds = new Set<string>();
+    if (order.shopId && order.shopId !== 'myself') storeIds.add(order.shopId);
+    (order.selectedShopIds || []).forEach((sid) => {
+      if (sid && sid !== 'myself') storeIds.add(sid);
+    });
+    (order.items || []).forEach((it) => {
+      if (it.storeId && !it.isCustom) storeIds.add(it.storeId);
+    });
+    (shopOrders || []).forEach((so) => {
+      if (so.shopId && so.shopId !== 'myself' && so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED') {
+        storeIds.add(so.shopId);
+      }
+    });
+
+    storeIds.forEach((sid) => {
+      const shop = findShopForReference(sid, shops);
+      const sLat = shop?.location?.lat;
+      const sLng = shop?.location?.lng;
+      if (typeof sLat === 'number' && !isNaN(sLat) && typeof sLng === 'number' && !isNaN(sLng)) {
+        const dist = calculateDistanceKm(sLat, sLng, dLat, dLng);
+        if (dist > maxDist) maxDist = dist;
+      }
+    });
+  }
+
+  if (maxDist <= 0) {
+    return { rawDistanceKm: 0, distanceKm: 0, source: 'none' };
+  }
+
+  return {
+    rawDistanceKm: Math.round(maxDist * 100) / 100,
+    distanceKm: roundDistanceKm(maxDist),
+    source: 'gps',
+  };
 }
 
 /**

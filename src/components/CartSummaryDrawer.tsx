@@ -6,8 +6,7 @@ import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
 import { useModal } from './CustomModal';
 import { fallbackStore, saveCustomerSavedAddressToFirestore } from '@/lib/firebase';
 import { Order, OrderItem, LocationData } from '@/types';
-import { calculateEstimatedFee, calculateDistanceKm, isOrderTimingOpen } from '@/lib/pricing';
-import { fetchRoadDistanceKm } from '@/lib/routeUtils';
+import { calculateEstimatedFee, calculateDistanceKm, roundDistanceKm, isOrderTimingOpen } from '@/lib/pricing';
 import { hapticFeedback } from '@/lib/native';
 import { AddCustomItemModal } from './AddCustomItemModal';
 import { AddressAutocompleteInput } from './AddressAutocompleteInput';
@@ -159,11 +158,7 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
     }
   }, [isCartDrawerOpen, highlightCustomItem]);
 
-  // Auto route-based distance calculation
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number>(0);
-  const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
-
-  // Fallback straight line distance
+  // Strict Haversine distance calculation (consistent across checkout, order details, helper & admin views)
   const rawDistanceKm = useMemo(() => {
     if (cartShop?.location?.lat && cartShop?.location?.lng && deliveryLat && deliveryLng) {
       return calculateDistanceKm(
@@ -176,61 +171,16 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
     return 0;
   }, [cartShop?.location?.lat, cartShop?.location?.lng, deliveryLat, deliveryLng]);
 
-  // Compute route distance automatically based on actual roads
-  useEffect(() => {
-    let cancelled = false;
-
-    const computeRouteDistance = async () => {
-      const shopLat = cartShop?.location?.lat;
-      const shopLng = cartShop?.location?.lng;
-
-      if (shopLat && shopLng && deliveryLat && deliveryLng) {
-        setIsCalculatingDistance(true);
-        try {
-          const distKm = await fetchRoadDistanceKm(
-            { lat: shopLat, lng: shopLng },
-            { lat: deliveryLat, lng: deliveryLng }
-          );
-          if (!cancelled) {
-            setRouteDistanceKm(distKm);
-          }
-        } catch (e) {
-          console.warn('[CartSummaryDrawer] Error calculating route distance:', e);
-          if (!cancelled) {
-            const straight = calculateDistanceKm(shopLat, shopLng, deliveryLat, deliveryLng);
-            setRouteDistanceKm(Math.round(straight * 1.25 * 10) / 10);
-          }
-        } finally {
-          if (!cancelled) {
-            setIsCalculatingDistance(false);
-          }
-        }
-      } else {
-        setRouteDistanceKm(0);
-        setIsCalculatingDistance(false);
-      }
-    };
-
-    computeRouteDistance();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [cartShop?.location?.lat, cartShop?.location?.lng, deliveryLat, deliveryLng]);
-
   const effectiveDistanceKm = useMemo(() => {
-    if (routeDistanceKm > 0) return routeDistanceKm;
-    if (rawDistanceKm > 0) return Math.round(rawDistanceKm * 1.25 * 10) / 10;
-    return 1;
-  }, [routeDistanceKm, rawDistanceKm]);
+    return roundDistanceKm(rawDistanceKm);
+  }, [rawDistanceKm]);
 
   // Pricing calculations: Weight is decided by helper, so base delivery fee uses weight 0
   const pricingSettings = fallbackStore.pricingSettings;
   const feeEst = useMemo(() => {
-    const effectiveDist = Math.max(1, Math.ceil(effectiveDistanceKm));
     return calculateEstimatedFee(
       {
-        distanceKm: effectiveDist,
+        distanceKm: effectiveDistanceKm,
         weightKg: 0,
         isReturnRequested: false,
         productPrice: subtotal,
@@ -811,26 +761,22 @@ export const CartSummaryDrawer: React.FC<CartSummaryDrawerProps> = ({
                       </span>
                       {!useFreeDelivery && feeEst.isBaseFeeApplied && (
                         <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
-                          Base fee counted
+                          Base fee counted (min ৳{feeEst.minFee})
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
-                      {isCalculatingDistance ? (
-                        <span className="text-gray-400 font-semibold animate-pulse text-[10px]">
-                          হিসেব হচ্ছে...
-                        </span>
-                      ) : (
-                        <>
-                          <span className="text-[10px] text-gray-500 font-semibold">
-                            {effectiveDistanceKm > 0 ? `${effectiveDistanceKm.toFixed(1)} কিমি` : '১ কিমি'}
-                          </span>
-                          <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1 rounded uppercase">
-                            Auto
-                          </span>
-                          <span className="font-black text-emerald-800">৳{feeEst.deliverySubtotal}</span>
-                        </>
-                      )}
+                      <span className="text-[10px] text-gray-500 font-semibold">
+                        {effectiveDistanceKm > 0
+                          ? (rawDistanceKm > 0 && Number(rawDistanceKm.toFixed(1)) !== effectiveDistanceKm
+                            ? `${rawDistanceKm.toFixed(1)} → ${effectiveDistanceKm} কিমি`
+                            : `${effectiveDistanceKm} কিমি`)
+                          : 'GPS নেই'}
+                      </span>
+                      <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1 rounded uppercase">
+                        Auto
+                      </span>
+                      <span className="font-black text-emerald-800">৳{feeEst.deliverySubtotal}</span>
                     </div>
                   </div>
 

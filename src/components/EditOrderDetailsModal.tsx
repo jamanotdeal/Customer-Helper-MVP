@@ -4,8 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useModal } from './CustomModal';
 import { fallbackStore } from '@/lib/firebase';
 import { Order, OrderItem, LocationData, OrderEditChange, OrderEditHistoryItem, ShopOrder } from '@/types';
-import { calculateEstimatedFee, calculateDistanceKm } from '@/lib/pricing';
-import { fetchRoadDistanceKm } from '@/lib/routeUtils';
+import { calculateEstimatedFee, calculateDistanceKm, roundDistanceKm, roundWeightKg, calculateCustomStoreFee } from '@/lib/pricing';
 import { hapticFeedback } from '@/lib/native';
 import { calculateOrderProductCost, isItemInProcess, getItemUnitPrice, getItemQuantityNum, normalizeItemName } from '@/lib/itemUtils';
 import { AddCustomItemModal } from './AddCustomItemModal';
@@ -178,15 +177,25 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
     return items.reduce((sum, item) => sum + (item.quantity || 1), 0);
   }, [items]);
 
-  // Route & Straight distance calculation
-  const [routeDistanceKm, setRouteDistanceKm] = useState<number>(0);
-  const [isCalculatingDistance, setIsCalculatingDistance] = useState(false);
-
-  // Effective pickup coordinates: either shop location or order's pickup location
+  // Strict distance calculation (no OSRM/1.25x multiplier or ceiling inflation)
   const effectivePickupLat = pickupLat || orderShop?.location?.lat;
   const effectivePickupLng = pickupLng || orderShop?.location?.lng;
 
+  const coordsChangedFromOrder = useMemo(() => {
+    const origP = order.pickupLocation;
+    const origD = order.deliveryLocation;
+    return (
+      pickupLat !== origP?.lat ||
+      pickupLng !== origP?.lng ||
+      deliveryLat !== origD?.lat ||
+      deliveryLng !== origD?.lng
+    );
+  }, [order.pickupLocation, order.deliveryLocation, pickupLat, pickupLng, deliveryLat, deliveryLng]);
+
   const rawDistanceKm = useMemo(() => {
+    if (!coordsChangedFromOrder && order.approximateDistanceKm && order.approximateDistanceKm > 0) {
+      return order.approximateDistanceKm;
+    }
     if (effectivePickupLat && effectivePickupLng && deliveryLat && deliveryLng) {
       return calculateDistanceKm(
         effectivePickupLat,
@@ -196,71 +205,30 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
       );
     }
     return 0;
-  }, [effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const computeRouteDistance = async () => {
-      if (effectivePickupLat && effectivePickupLng && deliveryLat && deliveryLng) {
-        setIsCalculatingDistance(true);
-        try {
-          const distKm = await fetchRoadDistanceKm(
-            { lat: effectivePickupLat, lng: effectivePickupLng },
-            { lat: deliveryLat, lng: deliveryLng }
-          );
-          if (!cancelled) {
-            setRouteDistanceKm(distKm);
-          }
-        } catch (e) {
-          console.warn('[EditOrderDetailsModal] Error calculating route distance:', e);
-          if (!cancelled) {
-            const straight = calculateDistanceKm(
-              effectivePickupLat,
-              effectivePickupLng,
-              deliveryLat,
-              deliveryLng
-            );
-            setRouteDistanceKm(Math.round(straight * 1.25 * 10) / 10);
-          }
-        } finally {
-          if (!cancelled) {
-            setIsCalculatingDistance(false);
-          }
-        }
-      } else {
-        setRouteDistanceKm(0);
-        setIsCalculatingDistance(false);
-      }
-    };
-
-    computeRouteDistance();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng]);
+  }, [coordsChangedFromOrder, order.approximateDistanceKm, effectivePickupLat, effectivePickupLng, deliveryLat, deliveryLng]);
 
   const effectiveDistanceKm = useMemo(() => {
-    if (routeDistanceKm > 0) return routeDistanceKm;
-    if (rawDistanceKm > 0) return Math.round(rawDistanceKm * 1.25 * 10) / 10;
-    return 1;
-  }, [routeDistanceKm, rawDistanceKm]);
+    return roundDistanceKm(rawDistanceKm);
+  }, [rawDistanceKm]);
 
   // Pricing calculation
   const pricingSettings = fallbackStore.pricingSettings;
+  const customStorePricing = useMemo(() => {
+    return calculateCustomStoreFee(order, shopOrders, pricingSettings, fallbackStore.shops);
+  }, [order, shopOrders, pricingSettings]);
+
   const feeEst = useMemo(() => {
-    const effectiveDist = Math.max(1, Math.ceil(effectiveDistanceKm));
     return calculateEstimatedFee(
       {
-        distanceKm: effectiveDist,
-        weightKg: order.weightKg || 0,
-        isReturnRequested: Boolean(order.needDeliveryBack),
+        distanceKm: effectiveDistanceKm,
+        weightKg: roundWeightKg(order.weightKg || 0),
+        isReturnRequested: Boolean(order.needDeliveryBack || order.needReturnItems),
         productPrice: subtotal,
+        customStoreItemCount: customStorePricing.count,
       },
       pricingSettings
     );
-  }, [effectiveDistanceKm, order.weightKg, order.needDeliveryBack, subtotal, pricingSettings]);
+  }, [effectiveDistanceKm, order.weightKg, order.needDeliveryBack, order.needReturnItems, subtotal, customStorePricing.count, pricingSettings]);
 
   if (!isOpen) return null;
 
@@ -575,6 +543,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
           productCost: finalSubtotal > 0 ? finalSubtotal : undefined,
           deliveryFee: updatedDeliveryFee,
           originalDeliveryFee: updatedDeliveryFee,
+          approximateDistanceKm: coordsChangedFromOrder ? undefined : o.approximateDistanceKm,
           processingFee: updatedProcessingFee > 0 ? updatedProcessingFee : undefined,
           deliveryLocation: {
             ...o.deliveryLocation,
@@ -665,7 +634,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
 
   const finalTotalAmount =
     subtotal +
-    (order.isFreeDelivery ? 0 : feeEst.deliverySubtotal) +
+    (order.isFreeDelivery ? 0 : feeEst.deliverySubtotal + (feeEst.returnFee || 0)) +
     (feeEst.processingFee || 0);
 
   const customItemToEdit =
@@ -1008,22 +977,16 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
                     ডেলিভারি দূরত্ব (৳{feeEst.perKmRate}/কিমি):
                   </span>
                   <div className="flex items-center gap-1">
-                    {isCalculatingDistance ? (
-                      <span className="text-gray-400 font-semibold animate-pulse text-[10px]">
-                        হিসেব হচ্ছে...
-                      </span>
-                    ) : (
-                      <>
-                        <span className="font-bold text-gray-900">
-                          {effectiveDistanceKm > 0
-                            ? `${effectiveDistanceKm.toFixed(1)} কিমি`
-                            : '১ কিমি'}
-                        </span>
-                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1 py-0.2 rounded uppercase">
-                          Auto
-                        </span>
-                      </>
-                    )}
+                    <span className="font-bold text-gray-900">
+                      {effectiveDistanceKm > 0
+                        ? (rawDistanceKm > 0 && Number(rawDistanceKm.toFixed(1)) !== effectiveDistanceKm
+                          ? `${rawDistanceKm.toFixed(1)} → ${effectiveDistanceKm} কিমি`
+                          : `${effectiveDistanceKm} কিমি`)
+                        : 'GPS নেই'}
+                    </span>
+                    <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1 py-0.2 rounded uppercase">
+                      Auto
+                    </span>
                   </div>
                 </div>
 
@@ -1044,7 +1007,7 @@ export const EditOrderDetailsModal: React.FC<EditOrderDetailsModalProps> = ({
                     <span>ডেলিভারি ফি:</span>
                     {!order.isFreeDelivery && feeEst.isBaseFeeApplied && (
                       <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
-                        Base fee counted
+                        Base fee counted (min ৳{feeEst.minFee})
                       </span>
                     )}
                   </div>

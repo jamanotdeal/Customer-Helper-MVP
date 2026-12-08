@@ -6,7 +6,7 @@ import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
 import { useModal } from './CustomModal';
 import { OrderItem, LocationData, Order, ServerAddress } from '@/types';
 import { fallbackStore, saveCustomerSavedAddressToFirestore, saveCustomerPickupAddressToFirestore, initFcmMessaging } from '@/lib/firebase';
-import { DEFAULT_INPUT_PLACEHOLDERS, DEFAULT_SERVICES, getServiceDescriptionHint, isOrderTimingOpen, calculateEstimatedFee, calculateDistanceKm } from '@/lib/pricing';
+import { DEFAULT_INPUT_PLACEHOLDERS, DEFAULT_SERVICES, getServiceDescriptionHint, isOrderTimingOpen, calculateEstimatedFee, calculateDistanceKm, roundDistanceKm } from '@/lib/pricing';
 import { saveAltPhone, saveDefaultDeliveryLocation, getSavedAltPhone, getSavedDefaultDeliveryLocation, getServicePickupLocation, saveServicePickupLocation, getServiceDeliveryLocation, saveServiceDeliveryLocation, getSavedDeliveryAddresses, addSavedDeliveryAddress, getSavedPickupAddresses, addSavedPickupAddress, getPreviousCustomerContact } from '@/lib/storage';
 import { MapPin, Navigation, Phone, ArrowRight, ChevronDown, Check, Clock, AlertTriangle, AlertCircle, Coins, Sparkles, Gift, X, Receipt, Plus, ShoppingBag } from 'lucide-react';
 import { updateSEOMetadataClient } from '@/lib/seo';
@@ -583,17 +583,17 @@ export const RequestComposer: React.FC<RequestComposerProps> = ({
         0
       );
 
-      // Calculate initial estimated delivery fee
+      // Calculate initial estimated delivery fee (strict, no ceiling inflation)
       const distKm = (orderPickupLat && orderPickupLng && orderDeliveryLat && orderDeliveryLng)
-        ? calculateDistanceKm(orderPickupLat, orderPickupLng, orderDeliveryLat, orderDeliveryLng)
+        ? roundDistanceKm(calculateDistanceKm(orderPickupLat, orderPickupLng, orderDeliveryLat, orderDeliveryLng))
         : 0;
       const estdFeeResult = calculateEstimatedFee({
-        distanceKm: Math.ceil(distKm),
+        distanceKm: distKm,
         weightKg: 0,
         isReturnRequested: false,
         productPrice: pricedTotal,
       }, fallbackStore.pricingSettings);
-      const initialFee = Math.max(estdFeeResult.deliverySubtotal, fallbackStore.pricingSettings.feeCalculatorMinFee ?? 20);
+      const initialFee = estdFeeResult.deliverySubtotal;
       const processingFee = estdFeeResult.processingFee;
 
       const reqCoins = fallbackStore.pricingSettings.freeDeliveryRequiredCoins ?? 50;

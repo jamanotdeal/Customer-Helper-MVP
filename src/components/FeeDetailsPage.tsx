@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { fallbackStore } from '@/lib/firebase';
-import { calculateEstimatedFee } from '@/lib/pricing';
+import { calculateEstimatedFee, roundDistanceKm, roundWeightKg } from '@/lib/pricing';
 import {
   Calculator,
   MapPin,
@@ -53,9 +53,8 @@ export const FeeDetailsPage: React.FC<FeeDetailsPageProps> = ({ onBack }) => {
     return () => unsub();
   }, []);
 
-  const ceilNum = (val: string) => Math.ceil(Math.max(0, parseFloat(val) || 0));
-  const effectiveDistance = ceilNum(distanceKm);
-  const effectiveWeight = ceilNum(weightKg);
+  const effectiveDistance = roundDistanceKm(parseFloat(distanceKm) || 0);
+  const effectiveWeight = roundWeightKg(parseFloat(weightKg) || 0);
 
   const calculation = calculateEstimatedFee(
     {
@@ -147,11 +146,11 @@ export const FeeDetailsPage: React.FC<FeeDetailsPageProps> = ({ onBack }) => {
             <div className="relative">
               <input
                 type="number"
-                step="1"
+                step="0.1"
                 min="0"
                 value={distanceKm}
                 onBlur={() => {
-                  setDistanceKm(ceilNum(distanceKm).toString());
+                  setDistanceKm(effectiveDistance > 0 ? String(effectiveDistance) : '0');
                 }}
                 onChange={(e) => setDistanceKm(e.target.value)}
                 className="w-full pl-3 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"
@@ -173,11 +172,11 @@ export const FeeDetailsPage: React.FC<FeeDetailsPageProps> = ({ onBack }) => {
             <div className="relative">
               <input
                 type="number"
-                step="1"
+                step="0.1"
                 min="0"
                 value={weightKg}
                 onBlur={(e) => {
-                  setWeightKg(ceilNum(e.target.value).toString());
+                  setWeightKg(roundWeightKg(parseFloat(e.target.value) || 0).toString());
                 }}
                 onChange={(e) => setWeightKg(e.target.value)}
                 className="w-full pl-3 pr-8 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-bold text-gray-900 focus:outline-none focus:border-emerald-500 focus:bg-white transition-all"

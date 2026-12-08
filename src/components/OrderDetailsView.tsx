@@ -13,7 +13,7 @@ import {
   Star, Sparkles, FileText, ShieldCheck, DollarSign, Trash2, Plus,
   Store, AlertCircle, UserX, Copy, CreditCard, Wallet, ChevronLeft, Landmark,
 } from 'lucide-react';
-import { DEFAULT_SERVICES, getServiceDescriptionHint, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
+import { DEFAULT_SERVICES, getServiceDescriptionHint, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee, resolveOrderDistanceKm, roundWeightKg } from '@/lib/pricing';
 import { ServiceIcon } from './ServiceIcon';
 import { getStatusBadgeInfo } from './OrderCard';
 import { formatPlacedDateTime } from '@/lib/timeUtils';
@@ -251,15 +251,12 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
     };
   }, [orderId, order?.helperId, order?.helperName]);
 
-  const mapDistanceKm = (order?.pickupLocation?.lat && order?.pickupLocation?.lng && order?.deliveryLocation?.lat && order?.deliveryLocation?.lng)
-    ? parseFloat(calculateDistanceKm(order.pickupLocation.lat, order.pickupLocation.lng, order.deliveryLocation.lat, order.deliveryLocation.lng).toFixed(2))
-    : 0;
-  const rawDistanceKm = (order?.approximateDistanceKm && order.approximateDistanceKm > 0)
-    ? order.approximateDistanceKm
-    : mapDistanceKm;
-  const distanceKm = Math.max(1, rawDistanceKm);
-
   const validShopOrders = shopOrders.filter(so => (!orderId || so.parentOrderId === orderId) && so.status !== 'CANCELED' && (so.status as string) !== 'CANCELLED');
+  const resolvedDistInfo = resolveOrderDistanceKm(order, validShopOrders, fallbackStore.shops);
+  const rawDistanceKm = resolvedDistInfo.rawDistanceKm;
+  const distanceKm = resolvedDistInfo.distanceKm;
+  const rawWeightKg = Number(order?.weightKg) || 0;
+  const weightKg = roundWeightKg(rawWeightKg);
   const effectiveProductCost = order ? calculateOrderProductCost(order, validShopOrders) : 0;
   const customStoreEnabled = fallbackStore.pricingSettings?.customStorePricingEnabled !== false;
   const customStorePricing = calculateCustomStoreFee(order, validShopOrders, fallbackStore.pricingSettings, fallbackStore.shops);
@@ -278,8 +275,8 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
   }, [order?.items, validShopOrders, orderId]);
 
   const estdPricing = order ? calculateEstimatedFee({
-    distanceKm: Math.max(1, Math.ceil(distanceKm)),
-    weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
+    distanceKm,
+    weightKg,
     isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
     productPrice: effectiveProductCost,
     customStoreItemCount: effectiveCustomStoreCount,
@@ -580,6 +577,7 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
     : 0;
   const effectiveProcessingFee = ((fallbackStore.pricingSettings.feeCalculatorProcessingFee ?? 0) > 0 && estdPricing) ? estdPricing.processingFee : (order?.processingFee || 0);
   const effectiveReturnFee = (estdPricing && estdPricing.returnFee > 0) ? estdPricing.returnFee : 0;
+  const isManualFeeOverride = order?.feeAdjustment?.status === 'APPROVED' && typeof order?.deliveryFee === 'number';
   const calculatedDeliveryFee = resolveBaseDeliveryFee(order, computedDeliverySubtotal, effectiveProcessingFee, effectiveReturnFee);
   const totalDeliveryFeeForLimit = order.isFreeDelivery ? 0 : (calculatedDeliveryFee + effectiveProcessingFee + effectiveReturnFee);
   const isDeliveryFeePendingConfirmation = !order.isFreeDelivery && feeMaxLimit > 0 && totalDeliveryFeeForLimit > feeMaxLimit && !order.exceededFeeConfirmed;
@@ -1299,14 +1297,51 @@ export const OrderDetailsView: React.FC<OrderDetailsViewProps> = ({ orderId, onB
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-gray-500 font-bold">Distance ({Math.max(1, Math.ceil(distanceKm))} km)</span>
+                <span className="text-gray-500 font-bold">
+                  Distance ({distanceKm > 0
+                    ? (rawDistanceKm > 0 && Number(rawDistanceKm.toFixed(1)) !== distanceKm
+                      ? `${rawDistanceKm.toFixed(1)} → ${distanceKm} km`
+                      : `${distanceKm} km`)
+                    : 'No GPS'})
+                </span>
                 <span className="font-bold text-gray-900">৳{estdPricing.distanceFee}</span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-gray-500 font-bold">Approximate Weight ({Math.max(1, Math.ceil(order.weightKg || 1))}kg)</span>
-                <span className="font-bold text-gray-900">{estdPricing.weightFee > 0 ? `৳${estdPricing.weightFee}` : `${Math.max(1, Math.ceil(order.weightKg || 1))} kg`}</span>
+                <span className="text-gray-500 font-bold">
+                  Approximate Weight ({weightKg > 0
+                    ? (rawWeightKg > 0 && rawWeightKg !== weightKg
+                      ? `${rawWeightKg} → ${weightKg} kg`
+                      : `${weightKg} kg`)
+                    : 'Not set'})
+                </span>
+                <span className="font-bold text-gray-900">{weightKg > 0 ? `৳${estdPricing.weightFee}` : '৳0'}</span>
               </div>
+
+              {estdPricing.isBaseFeeApplied && (
+                <div className="flex items-center justify-between text-emerald-800">
+                  <span className="font-bold">Minimum Base Fee (min ৳{estdPricing.minFee})</span>
+                  <span className="font-bold">৳{estdPricing.baseDeliveryFee}</span>
+                </div>
+              )}
+
+              {isManualFeeOverride && !order.isFreeDelivery && (
+                <div className="flex items-center justify-between text-amber-800">
+                  <span className="font-bold">
+                    Fee Override{order.feeAdjustment?.reason ? ` (${order.feeAdjustment.reason})` : ''}
+                  </span>
+                  <span className="font-bold">৳{calculatedDeliveryFee}</span>
+                </div>
+              )}
+
+              {!isManualFeeOverride && !order.isFreeDelivery && order.status === 'DELIVERED' && calculatedDeliveryFee !== computedDeliverySubtotal && (
+                <div className="flex items-center justify-between text-slate-700">
+                  <span className="font-bold">Settled Fee Adjustment</span>
+                  <span className="font-bold">
+                    {calculatedDeliveryFee > computedDeliverySubtotal ? '+' : ''}৳{calculatedDeliveryFee - computedDeliverySubtotal}
+                  </span>
+                </div>
+              )}
 
               {effectiveProcessingFee > 0 && (
                 <div className="flex items-center justify-between">

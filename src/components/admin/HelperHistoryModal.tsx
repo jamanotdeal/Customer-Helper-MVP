@@ -8,8 +8,9 @@ import {
   calculateHelperCommission,
   calculateCustomStoreFee,
   calculateEstimatedFee,
-  calculateDistanceKm,
   resolveBaseDeliveryFee,
+  resolveOrderDistanceKm,
+  roundWeightKg,
 } from '@/lib/pricing';
 import { getShopOrderEffectivePrice } from '@/lib/itemUtils';
 import { useModal } from '../CustomModal';
@@ -520,17 +521,8 @@ export const HelperHistoryModal: React.FC<HelperHistoryModalProps> = ({
       totalCustomStoreFee += orderCustomStoreFee;
 
       // Reconcile base delivery fee against custom store fee without double-counting
-      const rawDist = (() => {
-        if (o.approximateDistanceKm && o.approximateDistanceKm > 0) return o.approximateDistanceKm;
-        const p = o.pickupLocation;
-        const d = o.deliveryLocation;
-        if (p?.lat && p?.lng && d?.lat && d?.lng) {
-          return Math.round(calculateDistanceKm(p.lat, p.lng, d.lat, d.lng) * 10) / 10;
-        }
-        return 0;
-      })();
-      const distKm = rawDist > 0 ? Math.ceil(rawDist) : 0;
-      const wtKg = (o.weightKg ?? 0) > 0 ? Math.ceil(o.weightKg!) : 0;
+      const { distanceKm: distKm } = resolveOrderDistanceKm(o, shopOrders, fallbackStore.shops);
+      const wtKg = roundWeightKg(o.weightKg ?? 0);
       const estBase = calculateEstimatedFee(
         {
           distanceKm: distKm,

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Order, OrderStatus, LocationData, Shop, ShopOrder, ShopOrderStatus, ShopOrderItemPrice, OrderEditChange, OrderEditHistoryItem, OrderItem, UserProfile } from '@/types';
 import { fallbackStore, ShopOrderError } from '@/lib/firebase';
 import { useAuth, isUserAuthenticated } from '@/context/AuthContext';
-import { calculateHelperCommission, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
+import { calculateHelperCommission, calculateDistanceKm, calculateEstimatedFee, calculateCustomStoreFee, resolveBaseDeliveryFee, roundDistanceKm, roundWeightKg } from '@/lib/pricing';
 import { ServiceIcon } from './ServiceIcon';
 import { CheckCircle2, Truck, MapPin, PackageCheck, AlertOctagon, Phone, ArrowLeft, DollarSign, Clock, HelpCircle, FileText, ShoppingBag, FileEdit, AlertTriangle, X, Sparkles, Navigation, RotateCcw, CalendarClock, Map as MapIcon, Check, UserCheck, Package, Percent, Send, Store, User, Trash2, Maximize2, Plus, PlusCircle, Wallet, ChevronDown, Info, ShoppingCart, ExternalLink, Search, Loader2, Copy } from 'lucide-react';
 import { getStatusBadgeInfo } from './OrderCard';
@@ -113,12 +113,12 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   );
 
   const [weightInput, setWeightInput] = useState(
-    String(Math.max(1, order.weightKg || 1))
+    String(order.weightKg ? Number(order.weightKg) : 0)
   );
   const [distanceInput, setDistanceInput] = useState(
     order.approximateDistanceKm && order.approximateDistanceKm > 0
       ? String(Number(order.approximateDistanceKm.toFixed(1)))
-      : '1'
+      : '0'
   );
   const [isDistanceSaving, setIsDistanceSaving] = useState(false);
   const distanceSaveTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -132,7 +132,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
   useEffect(() => {
     setProductCostInput(order.productCost !== undefined ? String(order.productCost) : '');
-    setWeightInput(String(Math.max(1, order.weightKg || 1)));
+    setWeightInput(String(order.weightKg ? Number(order.weightKg) : 0));
     setFeeInput(order.deliveryFee ? String(order.deliveryFee) : '');
     setHelperNoteInput(order.helperNote || '');
   }, [order.id, order.productCost, order.weightKg, order.deliveryFee, order.helperNote]);
@@ -1833,8 +1833,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
       let feeUpdate: { deliveryFee?: number; originalDeliveryFee?: number; processingFee?: number } = {};
       if (nextMapDist > 0 && o.productCost !== undefined) {
         const recalculated = calculateEstimatedFee({
-          distanceKm: Math.max(1, Math.ceil(nextMapDist)),
-          weightKg: Math.max(1, Math.ceil(o.weightKg || 1)),
+          distanceKm: roundDistanceKm(nextMapDist),
+          weightKg: roundWeightKg(o.weightKg || 0),
           isReturnRequested: !!o.needReturnItems || !!o.needDeliveryBack,
           productPrice: o.productCost,
           customStoreItemCount: effectiveCustomStoreCountForOrder,
@@ -2128,15 +2128,17 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
 
   // For distance calculation, count the most far / longest pickup address, unless helper set an approximate distance
   const mapDistanceKm = furthestPickupInfo.maxDist;
-  const distanceKm = (order.approximateDistanceKm && order.approximateDistanceKm > 0)
+  const rawDistanceKm = (order.approximateDistanceKm && order.approximateDistanceKm > 0)
     ? order.approximateDistanceKm
     : mapDistanceKm;
+  const distanceKm = roundDistanceKm(rawDistanceKm);
+  const effectiveWeightKg = roundWeightKg(order.weightKg || 0);
 
   useEffect(() => {
     const effectiveDist = (order.approximateDistanceKm && order.approximateDistanceKm > 0)
       ? order.approximateDistanceKm
       : mapDistanceKm;
-    setDistanceInput(effectiveDist > 0 ? String(Number(effectiveDist.toFixed(1))) : '1');
+    setDistanceInput(effectiveDist > 0 ? String(Number(effectiveDist.toFixed(1))) : '0');
   }, [order.id, order.approximateDistanceKm, mapDistanceKm]);
 
   const handleOpenStoreDirection = (st: { lat?: number; lng?: number; address?: string; name: string }) => {
@@ -2277,8 +2279,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     : 0;
 
   const estdPricing = calculateEstimatedFee({
-    distanceKm: Math.max(1, Math.ceil(distanceKm)),
-    weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
+    distanceKm,
+    weightKg: effectiveWeightKg,
     isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
     productPrice: activeProductCost,
     customStoreItemCount: effectiveCustomStoreCountForOrder,
@@ -2291,6 +2293,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     ? estdPricing.processingFee
     : (order.processingFee || 0);
   const effectiveRetFee = estdPricing.returnFee > 0 ? estdPricing.returnFee : 0;
+  const isManualFeeOverride = order.feeAdjustment?.status === 'APPROVED' && typeof order.deliveryFee === 'number';
   const resolvedDeliveryFee = resolveBaseDeliveryFee(order, computedDeliverySubtotal, effectiveProcFee, effectiveRetFee);
 
   // Validation: helper must enter product cost (which auto-sets delivery fee) before advancing
@@ -2581,22 +2584,12 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     const val = parseFloat(productCostInput);
     if (isNaN(val) || val < 0) return;
 
-    const currentWeight = Math.max(1, parseFloat(weightInput) || 1);
+    const currentWeight = roundWeightKg(parseFloat(weightInput) || 0);
     const settings = fallbackStore.pricingSettings;
 
-    const estdBase = calculateEstimatedFee({
-      distanceKm: Math.max(1, Math.ceil(distanceKm)),
-      weightKg: 1,
-      isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
-      productPrice: 0,
-    }, settings);
-
-    const perKgRate = settings.feeCalculatorPerKgRate ?? 5;
-    const weightFee = Math.ceil(currentWeight) * perKgRate;
-
     const estd = calculateEstimatedFee({
-      distanceKm: Math.max(1, Math.ceil(distanceKm)),
-      weightKg: Math.max(1, Math.ceil(currentWeight)),
+      distanceKm,
+      weightKg: currentWeight,
       isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
       productPrice: val,
       customStoreItemCount: effectiveCustomStoreCountForOrder,
@@ -2606,6 +2599,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     fallbackStore.updateOrder(order.id, (o) => ({
       ...o,
       productCost: val,
+      weightKg: currentWeight > 0 ? currentWeight : undefined,
       deliveryFee: o.isFreeDelivery ? 0 : finalFee,
       originalDeliveryFee: finalFee,
       processingFee: estd.processingFee > 0 ? estd.processingFee : undefined,
@@ -2616,20 +2610,22 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
   };
 
   const updateEstdPricing = (newCost: number, newWeight: number, newApproxDistance?: number) => {
-    const safeWeight = Math.max(1, newWeight || 1);
+    const rawSafeWeight = Math.max(0, Math.round((Number(newWeight) || 0) * 100) / 100);
+    const safeWeight = roundWeightKg(rawSafeWeight);
     const settings = fallbackStore.pricingSettings;
     if (newApproxDistance !== undefined) {
       setIsDistanceSaving(true);
       if (distanceSaveTimerRef.current) clearTimeout(distanceSaveTimerRef.current);
       distanceSaveTimerRef.current = setTimeout(() => setIsDistanceSaving(false), 800);
     }
-    const effectiveDist = newApproxDistance !== undefined
-      ? Math.max(1, newApproxDistance || 1)
-      : Math.max(1, distanceKm);
+    const rawEffectiveDist = newApproxDistance !== undefined
+      ? Math.max(0, Math.round((Number(newApproxDistance) || 0) * 100) / 100)
+      : rawDistanceKm;
+    const effectiveDist = roundDistanceKm(rawEffectiveDist);
 
     const estd = calculateEstimatedFee({
-      distanceKm: Math.max(1, Math.ceil(effectiveDist)),
-      weightKg: Math.max(1, Math.ceil(safeWeight)),
+      distanceKm: effectiveDist,
+      weightKg: safeWeight,
       isReturnRequested: !!order.needReturnItems || !!order.needDeliveryBack,
       productPrice: newCost,
       customStoreItemCount: effectiveCustomStoreCountForOrder,
@@ -2639,8 +2635,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     fallbackStore.updateOrder(order.id, (o) => ({
       ...o,
       productCost: newCost,
-      weightKg: safeWeight,
-      ...(newApproxDistance !== undefined ? { approximateDistanceKm: Math.max(1, newApproxDistance || 1) } : {}),
+      weightKg: rawSafeWeight > 0 ? rawSafeWeight : undefined,
+      ...(newApproxDistance !== undefined ? { approximateDistanceKm: rawEffectiveDist > 0 ? rawEffectiveDist : undefined } : {}),
       deliveryFee: o.isFreeDelivery ? 0 : finalFee,
       originalDeliveryFee: finalFee,
       processingFee: estd.processingFee > 0 ? estd.processingFee : undefined,
@@ -2691,14 +2687,12 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
         exceededFeeConfirmed: true,
         lastEditedBy: 'helper',
         lastEditedAt: new Date().toISOString(),
-        feeAdjustment: feeReason.trim()
-          ? {
-            amount: val,
-            reason: feeReason.trim(),
-            status: 'APPROVED',
-            requestedAt: new Date().toISOString(),
-          }
-          : o.feeAdjustment,
+        feeAdjustment: {
+          amount: val,
+          reason: feeReason.trim() || `${helperLabel} manual fee override`,
+          status: 'APPROVED',
+          requestedAt: new Date().toISOString(),
+        },
         statusHistory: updatedHistory,
       };
     });
@@ -4556,8 +4550,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                           setShowDeliveryBackModal(true);
                         } else {
                           const baseFeeResult = calculateEstimatedFee({
-                            distanceKm: Math.max(1, Math.ceil(distanceKm)),
-                            weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
+                            distanceKm,
+                            weightKg: effectiveWeightKg,
                             isReturnRequested: false,
                             productPrice: activeProductCost,
                             customStoreItemCount: effectiveCustomStoreCountForOrder,
@@ -4901,8 +4895,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                           </button>
                           <input
                             type="number"
-                            min="1"
-                            step="0.5"
+                            min="0"
+                            step="0.1"
                             value={distanceInput}
                             onChange={(e) => {
                               const raw = e.target.value;
@@ -4910,20 +4904,21 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                                 setDistanceInput('');
                                 return;
                               }
+                              setDistanceInput(raw);
+                              if (raw.endsWith('.')) return;
                               const parsed = parseFloat(raw);
-                              const currentWeight = Math.max(1, parseFloat(weightInput) || 1);
-                              if (isNaN(parsed) || parsed < 1) {
-                                setDistanceInput('1');
-                                updateEstdPricing(activeProductCost, currentWeight, 1);
+                              const currentWeight = Math.max(0, parseFloat(weightInput) || 0);
+                              if (isNaN(parsed) || parsed < 0) {
+                                setDistanceInput('0');
+                                updateEstdPricing(activeProductCost, currentWeight, 0);
                               } else {
-                                setDistanceInput(raw);
                                 updateEstdPricing(activeProductCost, currentWeight, parsed);
                               }
                             }}
                             onBlur={() => {
                               const parsed = parseFloat(distanceInput);
-                              const safeVal = isNaN(parsed) || parsed < 1 ? 1 : parsed;
-                              const currentWeight = Math.max(1, parseFloat(weightInput) || 1);
+                              const safeVal = isNaN(parsed) || parsed <= 0 ? (mapDistanceKm > 0 ? roundDistanceKm(mapDistanceKm) : 0) : roundDistanceKm(parsed);
+                              const currentWeight = Math.max(0, parseFloat(weightInput) || 0);
                               setDistanceInput(String(safeVal));
                               updateEstdPricing(activeProductCost, currentWeight, safeVal);
                             }}
@@ -4940,7 +4935,13 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                         </>
                       ) : (
                         <>
-                          <span className="text-xs sm:text-sm font-bold text-gray-900">{Math.max(1, distanceKm).toFixed(1)} km</span>
+                          <span className="text-xs sm:text-sm font-bold text-gray-900">
+                            {distanceKm > 0
+                              ? (rawDistanceKm > 0 && Number(rawDistanceKm.toFixed(1)) !== distanceKm
+                                ? `${rawDistanceKm.toFixed(1)} → ${distanceKm} km`
+                                : `${distanceKm} km`)
+                              : 'No GPS'}
+                          </span>
                           <span className="text-xs sm:text-sm font-bold text-gray-900 font-mono">৳{estdPricing.distanceFee}</span>
                         </>
                       )}
@@ -4953,8 +4954,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                       {!isDone ? (
                         <input
                           type="number"
-                          min="1"
-                          step="0.5"
+                          min="0"
+                          step="0.1"
                           value={weightInput}
                           onChange={(e) => {
                             const raw = e.target.value;
@@ -4962,25 +4963,26 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                               setWeightInput('');
                               return;
                             }
+                            setWeightInput(raw);
+                            if (raw.endsWith('.')) return;
                             const parsed = parseFloat(raw);
-                            if (isNaN(parsed) || parsed < 1) {
-                              setWeightInput('1');
-                              updateEstdPricing(activeProductCost, 1);
+                            if (isNaN(parsed) || parsed < 0) {
+                              setWeightInput('0');
+                              updateEstdPricing(activeProductCost, 0);
                             } else {
-                              setWeightInput(raw);
                               updateEstdPricing(activeProductCost, parsed);
                             }
                           }}
                           onBlur={() => {
                             const parsed = parseFloat(weightInput);
-                            const safeVal = isNaN(parsed) || parsed < 1 ? 1 : parsed;
+                            const safeVal = isNaN(parsed) || parsed < 0 ? 0 : roundWeightKg(parsed);
                             setWeightInput(String(safeVal));
                             updateEstdPricing(activeProductCost, safeVal);
                           }}
                           className="w-16 p-1 border border-gray-300 rounded text-center font-bold text-xs outline-none focus:border-emerald-500 bg-white"
                         />
                       ) : (
-                        <span className="text-xs sm:text-sm font-bold text-gray-900">{Math.max(1, Math.ceil(order.weightKg || 1))} kg</span>
+                        <span className="text-xs sm:text-sm font-bold text-gray-900">{effectiveWeightKg} kg</span>
                       )}
                       {estdPricing.weightFee > 0 && (
                         <span className="text-[10px] text-gray-500">(+৳{estdPricing.weightFee})</span>
@@ -5081,9 +5083,14 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                                 </span>
                               )}
                             </div>
-                            {!order.isFreeDelivery && estdPricing.isBaseFeeApplied && !order.feeAdjustment && (
+                            {!order.isFreeDelivery && estdPricing.isBaseFeeApplied && !isManualFeeOverride && (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100/80 text-emerald-800 border border-emerald-200/80 leading-none">
-                                Base fee counted
+                                Base fee counted (min ৳{estdPricing.minFee})
+                              </span>
+                            )}
+                            {!order.isFreeDelivery && isManualFeeOverride && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 leading-none">
+                                Fee Override{order.feeAdjustment?.reason ? `: ${order.feeAdjustment.reason}` : ''}
                               </span>
                             )}
                           </div>
@@ -5346,8 +5353,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   onClick={() => {
                     if (returnWhen === 'schedule' && !deliveryBackTimeInput) return;
                     const estd = calculateEstimatedFee({
-                      distanceKm: Math.max(1, Math.ceil(distanceKm)),
-                      weightKg: Math.max(1, Math.ceil(order.weightKg || 1)),
+                      distanceKm,
+                      weightKg: effectiveWeightKg,
                       isReturnRequested: true,
                       productPrice: activeProductCost,
                       customStoreItemCount: effectiveCustomStoreCountForOrder,

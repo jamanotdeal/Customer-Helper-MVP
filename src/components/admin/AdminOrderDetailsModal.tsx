@@ -3,7 +3,7 @@ import { Order, OrderStatus, LocationData } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { MapPickerModal } from '../MapPickerModal';
 import { HelperOrderMapModal } from '../HelperOrderMapModal';
-import { calculateHelperCommission, calculateEstimatedFee, calculateDistanceKm, calculateCustomStoreFee, resolveBaseDeliveryFee } from '@/lib/pricing';
+import { calculateHelperCommission, calculateEstimatedFee, calculateDistanceKm, calculateCustomStoreFee, resolveBaseDeliveryFee, resolveOrderDistanceKm, roundWeightKg } from '@/lib/pricing';
 import { fetchRoadRoute } from '@/lib/routeUtils';
 import { useModal } from '../CustomModal';
 import { useAuth } from '@/context/AuthContext';
@@ -498,27 +498,15 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
 
     // Calculate updated delivery fee based on two-way status change
     let updatedFee = currentOrder.deliveryFee;
-    const rawDist = (() => {
-      const p = currentOrder.pickupLocation;
-      const d = currentOrder.deliveryLocation;
-      if (p?.lat && p?.lng && d?.lat && d?.lng) {
-        const R = 6371;
-        const dLat = ((d.lat - p.lat) * Math.PI) / 180;
-        const dLon = ((d.lng - p.lng) * Math.PI) / 180;
-        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos((p.lat * Math.PI) / 180) * Math.cos((d.lat * Math.PI) / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
-      }
-      return 0;
-    })();
-
     const toggleShopOrders = fallbackStore.getShopOrdersForOrder(orderId);
+    const toggleDist = resolveOrderDistanceKm(currentOrder, toggleShopOrders, fallbackStore.shops);
     const toggleCustomStore = pricingSettings?.customStorePricingEnabled !== false
       ? calculateCustomStoreFee(currentOrder, toggleShopOrders, fallbackStore.pricingSettings, fallbackStore.shops)
       : { count: 0, totalFee: 0, unitFee: 0 };
 
     const estd = calculateEstimatedFee({
-      distanceKm: Math.ceil(rawDist),
-      weightKg: Math.ceil(currentOrder.weightKg || 0),
+      distanceKm: toggleDist.distanceKm,
+      weightKg: roundWeightKg(currentOrder.weightKg || 0),
       isReturnRequested: adminTwoWayEnabled,
       productPrice: currentOrder.productCost || 0,
       customStoreItemCount: toggleCustomStore.count,
@@ -812,41 +800,12 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
   });
   const hasExcludedItems = excludedItems.length > 0;
 
-  // Distance calculation: approximateDistanceKm -> max of (pickup -> delivery, store -> delivery)
-  const rawDistanceKm = (() => {
-    if (order.approximateDistanceKm && order.approximateDistanceKm > 0) {
-      return order.approximateDistanceKm;
-    }
-    const d = order.deliveryLocation;
-    if (!d?.lat || !d?.lng) return 0;
-
-    const dLat = d.lat;
-    const dLng = d.lng;
-    let maxDist = 0;
-    const p = order.pickupLocation;
-    if (p?.lat && p?.lng) {
-      maxDist = calculateDistanceKm(p.lat, p.lng, dLat, dLng);
-    }
-    const storeIds = new Set<string>();
-    (order.items || []).forEach((it) => {
-      if (it.storeId && !it.isCustom) storeIds.add(it.storeId);
-    });
-    activeShopOrders.forEach((so) => {
-      if (so.shopId && so.shopId !== 'myself') storeIds.add(so.shopId);
-    });
-    storeIds.forEach((sid) => {
-      const shop = fallbackStore.shops.get(sid);
-      if (shop?.location?.lat && shop?.location?.lng) {
-        const dist = calculateDistanceKm(shop.location.lat, shop.location.lng, dLat, dLng);
-        if (dist > maxDist) maxDist = dist;
-      }
-    });
-    return Math.round(maxDist * 10) / 10;
-  })();
-
-  const distanceKm = rawDistanceKm > 0 ? Math.ceil(rawDistanceKm) : 0;
+  // Strict distance & weight calculation (consistent across checkout, customer, helper & admin)
+  const resolvedDistInfo = resolveOrderDistanceKm(order, activeShopOrders, fallbackStore.shops);
+  const rawDistanceKm = resolvedDistInfo.rawDistanceKm;
+  const distanceKm = resolvedDistInfo.distanceKm;
   const rawWeightKg = order.weightKg ?? 0;
-  const weightKg = rawWeightKg > 0 ? Math.ceil(rawWeightKg) : 0;
+  const weightKg = roundWeightKg(rawWeightKg);
   const isReturn = !!order.needDeliveryBack || !!order.needReturnItems;
 
   const customStoreEnabled = pricingSettings?.customStorePricingEnabled !== false;
@@ -2021,12 +1980,16 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                   color: 'text-rose-600 font-bold',
                 }] : []),
                 {
-                  label: `Distance Fee (${rawDistanceKm} → ${distanceKm} km × ৳${est.perKmRate})`,
+                  label: `Distance Fee (${distanceKm > 0
+                    ? (rawDistanceKm > 0 && Number(rawDistanceKm.toFixed(1)) !== distanceKm
+                      ? `${rawDistanceKm.toFixed(1)} → ${distanceKm} km`
+                      : `${distanceKm} km`)
+                    : 'No GPS'} × ৳${est.perKmRate})`,
                   value: distanceKm > 0 ? `৳${est.distanceFee}` : 'No GPS',
                   color: 'text-blue-700',
                 },
                 {
-                  label: `Weight Fee (${rawWeightKg} → ${weightKg} kg × ৳${est.perKgRate})`,
+                  label: `Weight Fee (${rawWeightKg > 0 && rawWeightKg !== weightKg ? `${rawWeightKg} → ${weightKg}` : weightKg} kg × ৳${est.perKgRate})`,
                   value: weightKg > 0 ? `৳${est.weightFee}` : '৳0',
                   color: 'text-teal-700',
                 },
@@ -2044,6 +2007,11 @@ export const AdminOrderDetailsModal: React.FC<AdminOrderDetailsModalProps> = ({
                   label: `Fee Override${order.feeAdjustment?.reason ? ` (${order.feeAdjustment.reason})` : ''}`,
                   value: `৳${effectiveCustomerDeliveryFee}`,
                   color: 'text-amber-700 font-extrabold',
+                }] : []),
+                ...(!isManualFeeOverride && !isFreeDeliv && order.status === 'DELIVERED' && effectiveCustomerDeliveryFee !== deliverySubtotalWithCustom ? [{
+                  label: 'Settled Fee Adjustment',
+                  value: `${effectiveCustomerDeliveryFee > deliverySubtotalWithCustom ? '+' : ''}৳${effectiveCustomerDeliveryFee - deliverySubtotalWithCustom}`,
+                  color: 'text-slate-700 font-bold',
                 }] : []),
                 ...(effectiveReturnFee > 0 ? [{
                   label: `Return / Two-Way (+${est.returnPercent}%)`,
