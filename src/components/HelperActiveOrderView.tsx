@@ -2792,6 +2792,21 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
     );
   }
 
+  const trimmedCustomerNote = order.additionalNote?.trim() || '';
+  const customerNoteSection = trimmedCustomerNote ? (
+    <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 via-yellow-50 to-amber-100/80 border-2 border-amber-300 shadow-xs text-amber-950 space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <FileText className="w-4 h-4 text-amber-700 shrink-0" />
+        <span className="font-black text-amber-950 text-xs uppercase tracking-wider">
+          Customer Note / Details:
+        </span>
+      </div>
+      <p className="font-extrabold text-amber-950 text-sm leading-relaxed whitespace-pre-wrap break-words">
+        {trimmedCustomerNote}
+      </p>
+    </div>
+  ) : null;
+
   return (
     <div
       className="w-full bg-white min-h-screen pb-10 animate-in fade-in duration-200"
@@ -3019,6 +3034,7 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                   <FileText className="w-4.5 h-4.5 text-emerald-600" />
                   <span>Order Details</span>
                 </h4>
+                {customerNoteSection && <div className="mb-3">{customerNoteSection}</div>}
                 <div className="space-y-2">
                   {(() => {
                     const isItemCustom = (it: OrderItem) => {
@@ -3173,23 +3189,6 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
                     );
                   })()}
                 </div>
-                {order.additionalNote && (
-                  <div className="mt-3 text-sm text-amber-950 bg-amber-50/90 border border-amber-200 p-3.5 rounded-2xl font-bold space-y-2">
-                    <span className="font-black block text-amber-950 text-xs uppercase tracking-wider">Customer Note / Details:</span>
-                    {parsedNoteItems.length > 1 ? (
-                      <div className="space-y-1.5">
-                        {parsedNoteItems.map((itemStr, idx) => (
-                          <div key={idx} className="flex items-center space-x-2 bg-amber-100/70 p-2 rounded-xl border border-amber-200/60 text-sm">
-                            <span className="w-2 h-2 rounded-full bg-amber-600 shrink-0" />
-                            <span className="font-extrabold text-amber-950">{itemStr}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="font-extrabold text-amber-950 text-sm leading-relaxed">{order.additionalNote}</p>
-                    )}
-                  </div>
-                )}
               </div>
 
               {/* Customer Edit History Log: Show Latest Updated Change for Pending Order */}
@@ -3496,6 +3495,8 @@ export const HelperActiveOrderView: React.FC<HelperActiveOrderViewProps> = ({
           {/* ACCEPTED+ ORDER: Show full details */}
           {order.status !== 'PENDING' && (
             <>
+              {customerNoteSection}
+
               {/* 1. ITEMS (Interactive Checklist) */}
               <div>
                 <div className="flex items-center justify-between mb-2">
