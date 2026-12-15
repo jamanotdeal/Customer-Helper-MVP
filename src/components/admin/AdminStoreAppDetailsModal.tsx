@@ -34,6 +34,8 @@ import {
   Check,
 } from 'lucide-react';
 import { compressImage, uploadImageIfInline, IMAGE_UPLOAD_FAILED_MESSAGE } from '@/lib/imageUtils';
+import { ShopZoneSelector } from './ShopZoneSelector';
+import { GLOBAL_ZONE_ID, getShopAssignedZoneIds } from '@/lib/geofenceUtils';
 
 interface AdminStoreAppDetailsModalProps {
   application: StoreApplication;
@@ -77,6 +79,10 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
   const [bankAccountName, setBankAccountName] = useState(application.bankAccountName || '');
   const [bankAccountNumber, setBankAccountNumber] = useState(application.bankAccountNumber || '');
   const [bankBranch, setBankBranch] = useState(application.bankBranch || '');
+  const allowedAreas = fallbackStore.pricingSettings.allowedDeliveryAreas || [];
+  const [assignedZoneIds, setAssignedZoneIds] = useState<string[]>(() =>
+    getShopAssignedZoneIds(application)
+  );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const copyToClipboard = (text: string, key: string) => {
@@ -135,6 +141,11 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
       'বাতিল'
     );
     if (!confirmed) return;
+    await fallbackStore.updateStoreApp(application.id, {
+      isGlobal: assignedZoneIds.length === 0,
+      areaId: assignedZoneIds.length === 0 ? GLOBAL_ZONE_ID : assignedZoneIds[0],
+      areaIds: assignedZoneIds.length === 0 ? [GLOBAL_ZONE_ID] : assignedZoneIds,
+    });
     await fallbackStore.approveStoreApp(application.id);
     showAlert('অনুমোদন সম্পন্ন', `"${application.storeName}" অনুমোদিত হয়েছে।`, 'success');
     onSaved();
@@ -230,6 +241,9 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
         bankAccountName: bankAccountName.trim() || undefined,
         bankAccountNumber: bankAccountNumber.trim() || undefined,
         bankBranch: bankBranch.trim() || undefined,
+        isGlobal: assignedZoneIds.length === 0,
+        areaId: assignedZoneIds.length === 0 ? GLOBAL_ZONE_ID : assignedZoneIds[0],
+        areaIds: assignedZoneIds.length === 0 ? [GLOBAL_ZONE_ID] : assignedZoneIds,
       });
       showAlert('সফল', 'স্টোর আবেদনের তথ্য আপডেট হয়েছে।', 'success');
       onSaved();
@@ -547,6 +561,15 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
                 )}
               </div>
 
+              {/* Service Zone Assignment */}
+              <ShopZoneSelector
+                areas={allowedAreas}
+                selectedZoneIds={assignedZoneIds}
+                onChange={setAssignedZoneIds}
+                shopLocation={application.location}
+                compact
+              />
+
               {/* Timeline & Review Note */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-gray-50 rounded-2xl p-3.5 border border-gray-100 space-y-1">
@@ -836,6 +859,18 @@ export const AdminStoreAppDetailsModal: React.FC<AdminStoreAppDetailsModalProps>
                   </div>
                 </div>
               </div>
+
+              {/* Service Zone Assignment */}
+              <ShopZoneSelector
+                areas={allowedAreas}
+                selectedZoneIds={assignedZoneIds}
+                onChange={setAssignedZoneIds}
+                shopLocation={{
+                  lat: locationLat ? parseFloat(locationLat) : application.location?.lat,
+                  lng: locationLng ? parseFloat(locationLng) : application.location?.lng,
+                }}
+                compact
+              />
 
               {/* Review Note — admin only */}
               <div className="pt-2 border-t border-gray-100">

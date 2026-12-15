@@ -22,6 +22,11 @@ import {
   isAdminInAnyZone,
   isUserInZoneScope,
   getAreasForPoint,
+  GLOBAL_ZONE_ID,
+  getShopZoneInfo,
+  isShopGlobal,
+  isShopInZone,
+  isShopInAnyZone,
 } from '@/lib/geofenceUtils';
 import {
   ShieldCheck,
@@ -936,6 +941,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [shopsFeaturedFilter, setShopsFeaturedFilter] = useState<'ALL' | 'FEATURED' | 'NOT_FEATURED'>('ALL');
   const [shopsActiveFilter, setShopsActiveFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
   const [shopsApprovalFilter, setShopsApprovalFilter] = useState<'ALL' | 'Approved' | 'Pending' | 'Rejected'>('ALL');
+  const [shopsZoneFilter, setShopsZoneFilter] = useState<string>('ALL');
   const [usersCoinsFilter, setUsersCoinsFilter] = useState<string>('ALL');
   const [usersMinCoins, setUsersMinCoins] = useState<string>('');
   const [usersMaxCoins, setUsersMaxCoins] = useState<string>('');
@@ -1385,7 +1391,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   useEffect(() => {
     const fetchShops = async () => {
       if (activeTab !== 'SHOPS') return;
-      const hasFilter = Boolean(shopsAppliedSearchQuery.trim() || shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || statusFilter !== 'ALL');
+      const hasFilter = Boolean(shopsAppliedSearchQuery.trim() || shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || shopsZoneFilter !== 'ALL' || statusFilter !== 'ALL');
       const needsPageFetch = (currentPage - 1) * pageSize >= shops.length;
       if (!hasFilter && !needsPageFetch && serverShops !== null) {
         return;
@@ -1403,7 +1409,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     };
 
     fetchShops();
-  }, [activeTab, shopsAppliedSearchQuery, shopsCategoryFilter, shopsFeaturedFilter, statusFilter, currentPage, pageSize, shops.length]);
+  }, [activeTab, shopsAppliedSearchQuery, shopsCategoryFilter, shopsFeaturedFilter, shopsZoneFilter, statusFilter, currentPage, pageSize, shops.length]);
 
   useEffect(() => {
     if (activeTab === 'SHOPS') {
@@ -2298,15 +2304,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const scopedShops = React.useMemo(() => {
     if (!isZoneFiltered || !targetZoneIds) return shops;
-    return shops.filter((s) => {
-      if ((s as any).areaId && targetZoneIds.includes((s as any).areaId)) return true;
-      if ((s as any).areaIds && (s as any).areaIds.some((aid: string) => targetZoneIds.includes(aid))) return true;
-      if (s.location?.lat && s.location?.lng) {
-        const matched = getAreasForPoint({ lat: s.location.lat, lng: s.location.lng }, allowedDeliveryAreas);
-        return matched.some((a) => targetZoneIds.includes(a.id));
-      }
-      return false;
-    });
+    return shops.filter((s) =>
+      isShopInAnyZone(s, targetZoneIds, allowedDeliveryAreas, { includeGlobal: true })
+    );
   }, [shops, isZoneFiltered, targetZoneIds, allowedDeliveryAreas]);
 
   const helperOptions = React.useMemo(() => {
@@ -9934,15 +9934,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
         let filteredShops = [...shopsSource];
         if (isZoneFiltered && targetZoneIds) {
-          filteredShops = filteredShops.filter((s) => {
-            if ((s as any).areaId && targetZoneIds.includes((s as any).areaId)) return true;
-            if ((s as any).areaIds && (s as any).areaIds.some((aid: string) => targetZoneIds.includes(aid))) return true;
-            if (s.location?.lat && s.location?.lng) {
-              const matched = getAreasForPoint({ lat: s.location.lat, lng: s.location.lng }, allowedDeliveryAreas);
-              return matched.some((a) => targetZoneIds.includes(a.id));
-            }
-            return false;
-          });
+          filteredShops = filteredShops.filter((s) =>
+            isShopInAnyZone(s, targetZoneIds, allowedDeliveryAreas, { includeGlobal: true })
+          );
+        }
+        if (shopsZoneFilter !== 'ALL') {
+          if (shopsZoneFilter === GLOBAL_ZONE_ID) {
+            filteredShops = filteredShops.filter((s) => isShopGlobal(s, allowedDeliveryAreas));
+          } else {
+            filteredShops = filteredShops.filter((s) =>
+              isShopInZone(s, shopsZoneFilter, allowedDeliveryAreas, { includeGlobal: false })
+            );
+          }
         }
         if (shopsCategoryFilter !== 'ALL') {
           filteredShops = filteredShops.filter((s) => resolveShopStoreType(s, predefinedCategories) === shopsCategoryFilter.trim());
@@ -10031,7 +10034,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           }
         };
 
-        const hasShopsFilter = Boolean(shopsAppliedSearchQuery.trim() || shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || shopsActiveFilter !== 'ALL' || shopsApprovalFilter !== 'ALL');
+        const hasShopsFilter = Boolean(shopsAppliedSearchQuery.trim() || shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || shopsActiveFilter !== 'ALL' || shopsApprovalFilter !== 'ALL' || shopsZoneFilter !== 'ALL');
         const overrideShopsCount = (serverShops === null && !hasShopsFilter && exactShopsCount !== null) ? exactShopsCount : undefined;
         const { totalPages, paginatedItems, totalItems } = paginateList(filteredShops, undefined, undefined, overrideShopsCount);
 
@@ -10257,13 +10260,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </select>
                 </div>
 
-                {(shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || shopsActiveFilter !== 'ALL' || shopsApprovalFilter !== 'ALL') && (
+                {/* Zone Filter */}
+                <div className="flex items-center space-x-1.5 bg-gray-100 border border-gray-200 rounded-2xl px-3 py-1.5">
+                  <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span className="text-gray-500 text-[11px] font-bold">Zone:</span>
+                  <select
+                    value={shopsZoneFilter}
+                    onChange={(e) => {
+                      setShopsZoneFilter(e.target.value);
+                      setCurrentPage(1);
+                    }}
+                    className="bg-transparent text-gray-900 font-extrabold text-xs outline-none cursor-pointer max-w-[160px] truncate"
+                  >
+                    <option value="ALL">All Zones ({shopsSource.length})</option>
+                    <option value={GLOBAL_ZONE_ID}>
+                      🌐 Global ({shopsSource.filter((s) => isShopGlobal(s, allowedDeliveryAreas)).length})
+                    </option>
+                    {allowedDeliveryAreas.map((area) => {
+                      const zCount = shopsSource.filter((s) =>
+                        isShopInZone(s, area.id, allowedDeliveryAreas, { includeGlobal: false })
+                      ).length;
+                      return (
+                        <option key={area.id} value={area.id}>
+                          📍 {area.name} ({zCount})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {(shopsCategoryFilter !== 'ALL' || shopsFeaturedFilter !== 'ALL' || shopsActiveFilter !== 'ALL' || shopsApprovalFilter !== 'ALL' || shopsZoneFilter !== 'ALL') && (
                   <button
                     onClick={() => {
                       setShopsCategoryFilter('ALL');
                       setShopsFeaturedFilter('ALL');
                       setShopsActiveFilter('ALL');
                       setShopsApprovalFilter('ALL');
+                      setShopsZoneFilter('ALL');
                       setCurrentPage(1);
                     }}
                     className="px-2.5 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-650 text-xs font-bold transition-all"
@@ -11424,6 +11457,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-900 font-bold text-[9px] border border-purple-200">
                                   {resolveShopStoreType(s, predefinedCategories)}
                                 </span>
+                                {(() => {
+                                  const zInfo = getShopZoneInfo(s, allowedDeliveryAreas);
+                                  return (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full font-extrabold text-[9px] border ${
+                                        zInfo.isGlobal
+                                          ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                          : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      }`}
+                                      title={zInfo.zoneNames.join(', ')}
+                                    >
+                                      {zInfo.isGlobal ? '🌐 Global' : `📍 ${zInfo.zoneNames.join(', ')}`}
+                                    </span>
+                                  );
+                                })()}
                                 <button
                                   type="button"
                                   onClick={() => setManagingItemsShop(s)}

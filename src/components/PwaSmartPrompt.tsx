@@ -25,7 +25,7 @@ if (typeof window !== 'undefined') {
     globalDeferredPrompt = null;
     try {
       localStorage.setItem('jamanot_pwa_installed', 'true');
-    } catch (_) {}
+    } catch (_) { }
     window.dispatchEvent(new CustomEvent('pwa-installed-success'));
   });
 }

@@ -25,13 +25,17 @@ import { ensureOrderCoordinates } from '@/lib/orderLocationGuard';
 import { ReferralModal, ReferToEarnBanner } from './ReferralModal';
 import { triggerCustomModal } from './CustomModalInjector';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
+import { useCustomerZone } from '@/hooks/useCustomerZone';
+import { isLocationInZone } from '@/lib/geofenceUtils';
 
 interface CustomRequestModalProps {
   isOpen: boolean;
   onClose: () => void;
   initialService?: string;
   initialDescription?: string;
+  initialDeliveryLocation?: LocationData;
   storeId?: string;
+  inline?: boolean;
   onOrderCreated?: (order: Order) => void;
   onSelectService?: (service: string) => void;
 }
@@ -51,13 +55,16 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
   onClose,
   initialService,
   initialDescription,
+  initialDeliveryLocation,
   storeId,
+  inline = false,
   onOrderCreated,
   onSelectService,
 }) => {
   const { user, openAuthModal, updateCustomerPreferences, activeMode } = useAuth();
   const { showAlert, showConfirm } = useModal();
   const { label: helperLabel } = useHelperLabel();
+  const { selectedZoneId, allowedAreas } = useCustomerZone();
 
   const [services, setServices] = useState<string[]>(() => {
     return fallbackStore.pricingSettings.services || DEFAULT_SERVICES;
@@ -149,10 +156,12 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 
   const savedAddresses = React.useMemo(() => {
     if (!user?.uid) return [];
-    return getSavedDeliveryAddresses(user.uid).map(
+    const list = getSavedDeliveryAddresses(user.uid).map(
       (a) => fallbackStore.resolveLocation(a) || a
     );
-  }, [user?.uid]);
+    if (!selectedZoneId) return list;
+    return list.filter((a) => isLocationInZone(a, selectedZoneId, allowedAreas));
+  }, [user?.uid, selectedZoneId, allowedAreas]);
 
   const allServiceOptions = React.useMemo(() => {
     const list = [...services];
@@ -211,17 +220,35 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
         user,
         Array.from(fallbackStore.orders.values())
       );
-      if (!deliveryAddress.trim() && contact.location?.address) {
-        setDeliveryAddress(contact.location.address);
-        setDeliveryLat(contact.location.lat);
-        setDeliveryLng(contact.location.lng);
+      const preferredLoc = initialDeliveryLocation?.address ? initialDeliveryLocation : contact.location;
+      const locAllowedForZone = preferredLoc
+        ? !selectedZoneId || isLocationInZone(preferredLoc, selectedZoneId, allowedAreas)
+        : false;
+      if (!deliveryAddress.trim() && preferredLoc?.address && locAllowedForZone) {
+        setDeliveryAddress(preferredLoc.address);
+        setDeliveryLat(preferredLoc.lat);
+        setDeliveryLng(preferredLoc.lng);
+      } else if (deliveryLat === undefined && initialDeliveryLocation?.lat !== undefined && locAllowedForZone) {
+        setDeliveryLat(initialDeliveryLocation.lat);
+        setDeliveryLng(initialDeliveryLocation.lng);
       }
       if (!altPhone.trim() && contact.phone) {
         setAltPhone(contact.phone);
       }
       setError('');
     }
-  }, [isOpen, initialService, initialDescription, user?.uid]);
+  }, [isOpen, initialService, initialDescription, initialDeliveryLocation?.lat, initialDeliveryLocation?.lng, initialDeliveryLocation?.address, user?.uid, selectedZoneId, allowedAreas]);
+
+  // Clear previously filled delivery address if customer switches to a zone that doesn't include it
+  useEffect(() => {
+    if (!selectedZoneId || !deliveryAddress.trim()) return;
+    const currentLoc = { address: deliveryAddress, lat: deliveryLat, lng: deliveryLng };
+    if (!isLocationInZone(currentLoc, selectedZoneId, allowedAreas)) {
+      setDeliveryAddress('');
+      setDeliveryLat(undefined);
+      setDeliveryLng(undefined);
+    }
+  }, [selectedZoneId, allowedAreas]);
 
   if (!isOpen) return null;
 
@@ -357,7 +384,9 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 
     // Close the modal immediately so customers see the order is being processed
     // and can't accidentally interact with the form inputs during submission
-    onClose();
+    if (!inline) {
+      onClose();
+    }
     isSubmittingRef.current = true;
     setSubmitting(true);
     setError('');
@@ -478,7 +507,12 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
       updateCustomerPreferences(altPhone.trim() || undefined, delivLoc, undefined);
 
       showAlert('রিকোয়েস্ট জমা হয়েছে!', `আপনার রিকোয়েস্ট সফলভাবে তৈরি হয়েছে। নিকটস্থ ${helperLabel} শীঘ্রই যোগাযোগ করবে।`, 'success');
-      onClose();
+      if (inline) {
+        setDescription('');
+        setPickupNote('');
+      } else {
+        onClose();
+      }
       if (onOrderCreated) {
         onOrderCreated(newOrder);
       }
@@ -491,24 +525,77 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
     }
   };
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen || (!inline && typeof document === 'undefined')) return null;
 
-  return createPortal(
+  const dropdownPanel = (
     <div
-      className="fixed inset-0 z-[99999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
-      style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: '100vw',
-        height: '100dvh',
-        minHeight: '100vh',
-        margin: 0,
-      }}
+      role="listbox"
+      style={
+        inline
+          ? undefined
+          : {
+              position: 'fixed',
+              top: dropdownPos.top,
+              left: dropdownPos.left,
+              width: dropdownPos.width,
+              zIndex: 99999,
+            }
+      }
+      className={`${
+        inline ? 'absolute top-full left-0 right-0 mt-1.5 z-50' : ''
+      } bg-white rounded-2xl border border-gray-100 shadow-2xl overflow-hidden py-1 animate-in fade-in slide-in-from-top-2 duration-150`}
     >
-      <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-gray-100 max-h-[92vh] overflow-y-auto space-y-4">
+      <div className="px-3 py-1.5 border-b border-gray-50 flex items-center justify-between bg-gray-50/60">
+        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+          সার্ভিস তালিকা
+        </span>
+        <span className="text-[10px] text-emerald-600 font-bold">
+          {allServiceOptions.length}টি সেবা উপলব্ধ
+        </span>
+      </div>
+      <div className="max-h-52 overflow-y-auto divide-y divide-gray-50">
+        {allServiceOptions.map((svc) => {
+          const isSelected = svc === selectedService;
+          return (
+            <button
+              key={svc}
+              type="button"
+              role="option"
+              aria-selected={isSelected}
+              onClick={() => {
+                handleSelectServiceItem(svc);
+              }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors cursor-pointer group ${isSelected
+                ? 'bg-emerald-50/80 text-emerald-950 font-black'
+                : 'hover:bg-gray-50 text-gray-800 font-semibold'
+                }`}
+            >
+              <div className="flex items-center space-x-2.5 truncate">
+                <div
+                  className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isSelected
+                    ? 'bg-white shadow-2xs border border-emerald-200'
+                    : 'bg-gray-50 group-hover:bg-white border border-transparent group-hover:border-gray-200'
+                    }`}
+                >
+                  {getServiceIcon(svc)}
+                </div>
+                <span className="text-xs truncate">{svc}</span>
+              </div>
+              {isSelected && (
+                <div className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 ml-2 shadow-2xs">
+                  <Check className="w-3 h-3 stroke-[3]" />
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const formCard = (
+    <>
+      <div className={`bg-white rounded-3xl w-full p-5 sm:p-6 border border-gray-100 space-y-4 ${inline ? 'shadow-md' : 'max-w-lg shadow-2xl max-h-[92vh] overflow-y-auto'}`}>
         {/* Header with Mascot */}
         <div className="flex items-center justify-between pb-3 border-b border-gray-100">
           <div className="flex items-center space-x-3">
@@ -530,13 +617,15 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          {!inline && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {error && (
@@ -547,11 +636,19 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
-          {/* Custom Styled Service Dropdown */}
+          {/* Custom Styled Service Dropdown (Highlighted) */}
           <div className="relative z-50">
-            <label className="block text-[11px] font-bold text-gray-700 mb-1">
-              সার্ভিস বেছে নিন <span className="text-rose-500">*</span>
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="text-[11px] font-extrabold text-emerald-900 flex items-center gap-1">
+                <span>সার্ভিস বেছে নিন</span>
+                <span className="text-rose-500">*</span>
+              </label>
+              {!selectedService && (
+                <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-full animate-pulse">
+                  প্রথমে বেছে নিন
+                </span>
+              )}
+            </div>
             <button
               ref={triggerRef}
               type="button"
@@ -563,31 +660,33 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
                   openDropdown();
                 }
               }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl border transition-all cursor-pointer text-left ${!selectedService && error
-                ? 'border-rose-400 bg-rose-50/20 ring-2 ring-rose-200'
+              className={`w-full flex items-center justify-between px-3.5 py-3 rounded-2xl border-2 transition-all cursor-pointer text-left ${!selectedService && error
+                ? 'border-rose-500 bg-rose-50/40 ring-4 ring-rose-200/70 shadow-sm'
                 : isDropdownOpen
-                  ? 'border-emerald-500 ring-2 ring-emerald-500/20 bg-white shadow-xs'
-                  : 'border-gray-200 bg-white hover:border-gray-300 shadow-2xs'
+                  ? 'border-emerald-600 ring-4 ring-emerald-500/25 bg-emerald-50/40 shadow-md'
+                  : !selectedService
+                    ? 'border-emerald-500 bg-gradient-to-r from-emerald-50/90 via-white to-teal-50/60 ring-4 ring-emerald-500/20 hover:border-emerald-600 shadow-md'
+                    : 'border-emerald-500/80 bg-emerald-50/40 ring-2 ring-emerald-500/15 hover:border-emerald-600 shadow-sm'
                 }`}
             >
               <div className="flex items-center space-x-2.5 min-w-0 flex-1">
-                <div className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${selectedService
-                  ? 'bg-emerald-50 border border-emerald-100 text-emerald-600'
-                  : 'bg-gray-50 border border-gray-100 text-gray-400'
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${selectedService
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-emerald-600 text-white shadow-sm'
                   }`}>
                   {selectedService ? (
                     getServiceIcon(selectedService)
                   ) : (
-                    <Sparkles className="w-4 h-4 text-emerald-500" />
+                    <Sparkles className="w-4 h-4 text-amber-200" />
                   )}
                 </div>
                 <div className="truncate">
                   {selectedService ? (
-                    <span className="text-xs font-bold text-gray-900 block truncate">
+                    <span className="text-xs font-extrabold text-gray-950 block truncate">
                       {selectedService}
                     </span>
                   ) : (
-                    <span className="text-xs font-medium text-gray-400 block truncate">
+                    <span className="text-xs font-extrabold text-emerald-900 block truncate">
                       সার্ভিস নির্বাচন করুন (বাধ্যতামূলক)
                     </span>
                   )}
@@ -595,81 +694,35 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
               </div>
               <div
                 className={`w-6 h-6 rounded-full flex items-center justify-center transition-transform duration-200 shrink-0 ${isDropdownOpen
-                  ? 'rotate-180 text-emerald-600 bg-emerald-50'
-                  : 'text-gray-400'
+                  ? 'rotate-180 text-white bg-emerald-600'
+                  : 'text-emerald-700 bg-emerald-100'
                   }`}
               >
                 <ChevronDown className="w-4 h-4" />
               </div>
             </button>
 
-            {/* Portal-rendered dropdown panel — escapes overflow-y-auto clipping */}
-            {isDropdownOpen && typeof window !== 'undefined' && createPortal(
-              <>
-                {/* Transparent backdrop to close on outside click */}
-                <div
-                  className="fixed inset-0 z-[99998]"
-                  onClick={() => setIsDropdownOpen(false)}
-                />
-                <div
-                  role="listbox"
-                  style={{
-                    position: 'fixed',
-                    top: dropdownPos.top,
-                    left: dropdownPos.left,
-                    width: dropdownPos.width,
-                    zIndex: 99999,
-                  }}
-                  className="bg-white rounded-2xl border border-gray-100 shadow-2xl overflow-hidden py-1 animate-in fade-in slide-in-from-top-2 duration-150"
-                >
-                  <div className="px-3 py-1.5 border-b border-gray-50 flex items-center justify-between bg-gray-50/60">
-                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
-                      সার্ভিস তালিকা
-                    </span>
-                    <span className="text-[10px] text-emerald-600 font-bold">
-                      {allServiceOptions.length}টি সেবা উপলব্ধ
-                    </span>
-                  </div>
-                  <div className="max-h-52 overflow-y-auto divide-y divide-gray-50">
-                    {allServiceOptions.map((svc) => {
-                      const isSelected = svc === selectedService;
-                      return (
-                        <button
-                          key={svc}
-                          type="button"
-                          role="option"
-                          aria-selected={isSelected}
-                          onClick={() => {
-                            handleSelectServiceItem(svc);
-                          }}
-                          className={`w-full flex items-center justify-between px-3.5 py-2.5 text-left transition-colors cursor-pointer group ${isSelected
-                            ? 'bg-emerald-50/80 text-emerald-950 font-black'
-                            : 'hover:bg-gray-50 text-gray-800 font-semibold'
-                            }`}
-                        >
-                          <div className="flex items-center space-x-2.5 truncate">
-                            <div
-                              className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-colors ${isSelected
-                                ? 'bg-white shadow-2xs border border-emerald-200'
-                                : 'bg-gray-50 group-hover:bg-white border border-transparent group-hover:border-gray-200'
-                                }`}
-                            >
-                              {getServiceIcon(svc)}
-                            </div>
-                            <span className="text-xs truncate">{svc}</span>
-                          </div>
-                          {isSelected && (
-                            <div className="w-5 h-5 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 ml-2 shadow-2xs">
-                              <Check className="w-3 h-3 stroke-[3]" />
-                            </div>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </>,
-              document.body
+            {isDropdownOpen && (
+              inline ? (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setIsDropdownOpen(false)}
+                  />
+                  {dropdownPanel}
+                </>
+              ) : (
+                typeof window !== 'undefined' && createPortal(
+                  <>
+                    <div
+                      className="fixed inset-0 z-[99998]"
+                      onClick={() => setIsDropdownOpen(false)}
+                    />
+                    {dropdownPanel}
+                  </>,
+                  document.body
+                )
+              )
             )}
           </div>
 
@@ -811,13 +864,15 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
 
           {/* Submit CTA */}
           <div className="pt-2 flex items-center space-x-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs transition-colors cursor-pointer"
-            >
-              বাতিল
-            </button>
+            {!inline && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 py-3 rounded-2xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs transition-colors cursor-pointer"
+              >
+                বাতিল
+              </button>
+            )}
             <button
               type="submit"
               disabled={submitting}
@@ -1093,6 +1148,29 @@ export const CustomRequestModal: React.FC<CustomRequestModalProps> = ({
           onClose={() => setShowReferralModal(false)}
         />
       )}
+    </>
+  );
+
+  if (inline) {
+    return formCard;
+  }
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[99999] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100dvh',
+        minHeight: '100vh',
+        margin: 0,
+      }}
+    >
+      {formCard}
     </div>,
     document.body
   );

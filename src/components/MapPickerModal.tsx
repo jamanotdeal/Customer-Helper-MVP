@@ -469,11 +469,10 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
         pSettings.allowedDeliveryAreas
       );
       if (!allowed) {
-        const areaNames = (pSettings.allowedDeliveryAreas || []).map((a) => a.name).join(', ');
         const customMsg = pSettings.outOfServiceAreaMessage?.trim();
-        const alertBody = customMsg
-          ? `${customMsg}\n\n📍 অনুমোদিত সেবা এলাকা: ${areaNames || 'নির্দিষ্ট সার্ভিস এলাকা'}`
-          : `দুঃখিত, আপনার নির্বাচন করা লোকেশনটি আমাদের সার্ভিস এরিয়ার বাইরে। আমরা বর্তমানে শুধুমাত্র নিম্নোক্ত এলাকায় সার্ভিস প্রদান করছি:\n\n📍 ${areaNames || 'নির্দিষ্ট সার্ভিস এলাকা'}\n\nঅনুগ্রহ করে সার্ভিস এরিয়ার ভেতরে লোকেশন নির্বাচন করুন।`;
+        const alertBody =
+          customMsg ||
+          'দুঃখিত, আপনার নির্বাচন করা লোকেশনটি আমাদের সার্ভিস এরিয়ার বাইরে। অনুগ্রহ করে সার্ভিস এরিয়ার ভেতরে লোকেশন নির্বাচন করুন।';
 
         showAlert('সার্ভিস এরিয়ার বাইরে!', alertBody, 'warning');
         return;

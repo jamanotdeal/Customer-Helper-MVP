@@ -4,6 +4,8 @@ import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Shop, LocationData, UserProfile } from '@/types';
 import { fallbackStore, db } from '@/lib/firebase';
+import { GLOBAL_ZONE_ID, getShopAssignedZoneIds } from '@/lib/geofenceUtils';
+import { ShopZoneSelector } from './admin/ShopZoneSelector';
 import { doc, setDoc, deleteDoc, query, collection, where } from 'firebase/firestore';
 import { getDocs } from '@/lib/firestoreMetered';
 import { parseStoreTypes, resolveShopStoreType } from '@/lib/pricing';
@@ -69,6 +71,10 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
   const [isFeatured, setIsFeatured] = useState<boolean>(Boolean(shopToEdit?.isFeatured));
   const [featuredOrder, setFeaturedOrder] = useState<string>(
     shopToEdit?.featuredOrder !== undefined ? String(shopToEdit.featuredOrder) : '1'
+  );
+  const allowedAreas = fallbackStore.pricingSettings.allowedDeliveryAreas || [];
+  const [assignedZoneIds, setAssignedZoneIds] = useState<string[]>(() =>
+    shopToEdit ? getShopAssignedZoneIds(shopToEdit) : []
   );
   const [storeDescription, setStoreDescription] = useState(shopToEdit?.description || '');
   const [location, setLocation] = useState<LocationData>(
@@ -400,6 +406,9 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
         isFeatured,
         featuredOrder: isFeatured && featuredOrder.trim() !== '' ? parseInt(featuredOrder.trim(), 10) : undefined,
         featuredAt: isFeatured ? (shopToEdit?.featuredAt || new Date().toISOString()) : undefined,
+        isGlobal: assignedZoneIds.length === 0,
+        areaId: assignedZoneIds.length === 0 ? GLOBAL_ZONE_ID : assignedZoneIds[0],
+        areaIds: assignedZoneIds.length === 0 ? [GLOBAL_ZONE_ID] : assignedZoneIds,
         isOpen: shopToEdit?.isOpen !== undefined ? shopToEdit.isOpen : true,
         openingTime: shopToEdit?.openingTime,
         closingTime: shopToEdit?.closingTime,
@@ -857,6 +866,14 @@ export const AddShopModal: React.FC<AddShopModalProps> = ({ shopToEdit, onClose,
                 </div>
               )}
             </div>
+
+            {/* 5d. Service Zone Assignment (defaults to Global when unassigned) */}
+            <ShopZoneSelector
+              areas={allowedAreas}
+              selectedZoneIds={assignedZoneIds}
+              onChange={setAssignedZoneIds}
+              shopLocation={location}
+            />
 
             {/* 6. পণ্য/সেবা */}
             <div className="space-y-1 pt-2 border-t border-gray-100">

@@ -4,6 +4,8 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { LocationData, ServerAddress, Shop } from '@/types';
 import { MapPin, Clock, X, ChevronDown, Check, Sparkles, Store } from 'lucide-react';
 import { fallbackStore } from '@/lib/firebase';
+import { useCustomerZone } from '@/hooks/useCustomerZone';
+import { isLocationInZone, isShopVisibleForCustomerZones } from '@/lib/geofenceUtils';
 
 export interface AddressAutocompleteInputProps {
   id?: string;
@@ -69,6 +71,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
 
   // Keyboard navigation index
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
+  const { selectedZoneId, allowedAreas } = useCustomerZone();
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -133,9 +136,10 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
     const list: UnifiedSuggestion[] = [];
     const seenTexts = new Set<string>();
 
-    // 1. Add Local Saved Addresses
+    // 1. Add Local Saved Addresses (scoped to selected zone when active)
     savedLocalAddresses.forEach((loc, index) => {
       if (!loc || !loc.address) return;
+      if (selectedZoneId && !isLocationInZone(loc, selectedZoneId, allowedAreas)) return;
       const cleanAddr = loc.address.trim();
       const normalizedAddr = normalize(cleanAddr);
       if (!normalizedAddr || seenTexts.has(normalizedAddr)) return;
@@ -154,10 +158,13 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
       });
     });
 
-    // 2. Add Approved Store Addresses
+    // 2. Add Approved Store Addresses (scoped to selected zone + Global)
     const activeShops = shopsList.filter((s) => {
       if (!s || s.isBlocked) return false;
       if (s.status && (s.status === 'Rejected' || s.status === 'REJECTED')) return false;
+      if (selectedZoneId && !isShopVisibleForCustomerZones(s, [selectedZoneId], allowedAreas)) {
+        return false;
+      }
       return Boolean(s.name || s.location?.address);
     });
 
@@ -191,6 +198,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
 
     activeServerList.forEach((sa) => {
       if (!sa || !sa.address) return;
+      if (selectedZoneId && !isLocationInZone(sa, selectedZoneId, allowedAreas)) return;
       const cleanAddr = sa.address.trim();
       const normalizedAddr = normalize(cleanAddr);
       if (!normalizedAddr || seenTexts.has(normalizedAddr)) return;
@@ -288,7 +296,7 @@ export const AddressAutocompleteInput: React.FC<AddressAutocompleteInputProps> =
       .slice(0, 6);
 
     return matched;
-  }, [value, savedLocalAddresses, shopsList, serverSearchResults, propServerAddresses, serviceCategory]);
+  }, [value, savedLocalAddresses, shopsList, serverSearchResults, propServerAddresses, serviceCategory, selectedZoneId, allowedAreas]);
 
   const handleSelect = (item: UnifiedSuggestion) => {
     // If selecting a store that has both store name and address, format appropriately

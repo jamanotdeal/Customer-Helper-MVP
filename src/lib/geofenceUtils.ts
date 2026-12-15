@@ -1,4 +1,7 @@
-import { AllowedAreaPolygon, Order, UserProfile } from '@/types';
+import { AllowedAreaPolygon, Order, Shop, UserProfile } from '@/types';
+
+export const GLOBAL_ZONE_ID = 'GLOBAL';
+export const GLOBAL_ZONE_NAME = 'Global (All Zones)';
 
 /**
  * Checks if a point (lat, lng) is inside a polygon using Ray-Casting algorithm.
@@ -438,6 +441,225 @@ export function isUserInZoneScope(
   }
 
   return false;
+}
+
+// ─── Store Zone Assignment & Global Default Helpers ───────────────────────────
+
+/**
+ * Extracts explicit non-global zone IDs from a shop (or store-like object).
+ */
+export function getShopAssignedZoneIds(
+  shop?: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'> | null
+): string[] {
+  if (!shop || shop.isGlobal === true) return [];
+  const raw: string[] = [];
+  if (Array.isArray(shop.areaIds)) {
+    shop.areaIds.forEach((id) => {
+      if (typeof id === 'string' && id.trim() && id.trim() !== GLOBAL_ZONE_ID) {
+        raw.push(id.trim());
+      }
+    });
+  }
+  if (typeof shop.areaId === 'string' && shop.areaId.trim() && shop.areaId.trim() !== GLOBAL_ZONE_ID) {
+    raw.push(shop.areaId.trim());
+  }
+  return Array.from(new Set(raw));
+}
+
+/**
+ * Returns true if the shop is assigned to the Global zone (explicitly or by default
+ * when it is not assigned to any active zone).
+ */
+export function isShopGlobal(
+  shop?: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'> | null,
+  areas?: AllowedAreaPolygon[]
+): boolean {
+  if (!shop) return true;
+  if (shop.isGlobal === true) return true;
+  if (shop.areaId === GLOBAL_ZONE_ID) return true;
+  if (Array.isArray(shop.areaIds) && shop.areaIds.includes(GLOBAL_ZONE_ID)) return true;
+
+  const explicitIds = getShopAssignedZoneIds(shop);
+  if (explicitIds.length === 0) return true;
+
+  // If configured zones exist and none of the shop's assigned IDs still exist, fall back to Global
+  if (areas && areas.length > 0) {
+    const hasValidArea = explicitIds.some((id) => areas.some((a) => a.id === id));
+    if (!hasValidArea) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Normalizes a Shop object's zone fields so unassigned stores default to Global.
+ */
+export function normalizeShopZoneFields<T extends Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'>>(
+  shop: T,
+  areas?: AllowedAreaPolygon[]
+): T {
+  if (isShopGlobal(shop, areas)) {
+    return {
+      ...shop,
+      isGlobal: true,
+      areaId: GLOBAL_ZONE_ID,
+      areaIds: [GLOBAL_ZONE_ID],
+    };
+  }
+
+  const validIds = areas && areas.length > 0
+    ? getShopAssignedZoneIds(shop).filter((id) => areas.some((a) => a.id === id))
+    : getShopAssignedZoneIds(shop);
+
+  if (validIds.length === 0) {
+    return {
+      ...shop,
+      isGlobal: true,
+      areaId: GLOBAL_ZONE_ID,
+      areaIds: [GLOBAL_ZONE_ID],
+    };
+  }
+
+  return {
+    ...shop,
+    isGlobal: false,
+    areaId: validIds[0],
+    areaIds: validIds,
+  };
+}
+
+/**
+ * Returns resolved zone display metadata for a shop.
+ */
+export function getShopZoneInfo(
+  shop?: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'> | null,
+  areas?: AllowedAreaPolygon[]
+): { isGlobal: boolean; zoneIds: string[]; zoneNames: string[] } {
+  if (isShopGlobal(shop, areas)) {
+    return {
+      isGlobal: true,
+      zoneIds: [GLOBAL_ZONE_ID],
+      zoneNames: [GLOBAL_ZONE_NAME],
+    };
+  }
+
+  const assignedIds = getShopAssignedZoneIds(shop);
+  const validIds = areas && areas.length > 0
+    ? assignedIds.filter((id) => areas.some((a) => a.id === id))
+    : assignedIds;
+
+  if (validIds.length === 0) {
+    return {
+      isGlobal: true,
+      zoneIds: [GLOBAL_ZONE_ID],
+      zoneNames: [GLOBAL_ZONE_NAME],
+    };
+  }
+
+  const zoneNames = validIds.map((id) => areas?.find((a) => a.id === id)?.name || id);
+  return {
+    isGlobal: false,
+    zoneIds: validIds,
+    zoneNames,
+  };
+}
+
+/**
+ * Checks whether a shop belongs to a specific zone (includes Global stores by default).
+ */
+export function isShopInZone(
+  shop: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'>,
+  zoneId: string,
+  areas?: AllowedAreaPolygon[],
+  options?: { includeGlobal?: boolean }
+): boolean {
+  if (!shop || !zoneId) return false;
+  if (zoneId === GLOBAL_ZONE_ID) {
+    return isShopGlobal(shop, areas);
+  }
+  if (options?.includeGlobal !== false && isShopGlobal(shop, areas)) {
+    return true;
+  }
+  return getShopAssignedZoneIds(shop).includes(zoneId);
+}
+
+/**
+ * Checks whether a shop belongs to any of the given zones (includes Global stores by default).
+ */
+export function isShopInAnyZone(
+  shop: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'>,
+  zoneIds: string[],
+  areas?: AllowedAreaPolygon[],
+  options?: { includeGlobal?: boolean }
+): boolean {
+  if (!shop) return false;
+  if (!zoneIds || zoneIds.length === 0) {
+    return options?.includeGlobal !== false ? isShopGlobal(shop, areas) : false;
+  }
+  if (zoneIds.includes(GLOBAL_ZONE_ID) && isShopGlobal(shop, areas)) {
+    return true;
+  }
+  if (options?.includeGlobal !== false && isShopGlobal(shop, areas)) {
+    return true;
+  }
+  const assigned = getShopAssignedZoneIds(shop);
+  return zoneIds.some((zid) => assigned.includes(zid));
+}
+
+/**
+ * Checks whether a shop should be shown to a customer in the given resolved zones.
+ * - If no zones are configured in the platform, all shops are visible.
+ * - If customerZoneIds is null (customer location not known yet), only Global shops are shown.
+ * - If customerZoneIds is non-empty, shops assigned to any of those zones OR Global are shown.
+ * - If customerZoneIds is empty (customer is out of all configured zones), no zone stores are shown.
+ */
+export function isShopVisibleForCustomerZones(
+  shop: Pick<Shop, 'areaId' | 'areaIds' | 'isGlobal'>,
+  customerZoneIds: string[] | null,
+  areas?: AllowedAreaPolygon[]
+): boolean {
+  if (!areas || areas.length === 0) return true;
+  if (customerZoneIds === null) {
+    return isShopGlobal(shop, areas);
+  }
+  if (customerZoneIds.length === 0) {
+    return false;
+  }
+  return isShopInAnyZone(shop, customerZoneIds, areas, { includeGlobal: true });
+}
+
+/**
+ * Checks whether a location/address item belongs to the specified zone.
+ * Used to scope address suggestions to the customer's currently selected zone.
+ */
+export function isLocationInZone(
+  loc: { lat?: number; lng?: number; address?: string; name?: string; details?: string; areaId?: string },
+  zoneId: string,
+  areas?: AllowedAreaPolygon[]
+): boolean {
+  if (!zoneId || !areas || areas.length === 0) return true;
+  const targetArea = areas.find((a) => a.id === zoneId);
+  if (!targetArea) return true;
+
+  if (loc.areaId) {
+    if (loc.areaId === zoneId) return true;
+    if (loc.areaId !== GLOBAL_ZONE_ID) return false;
+  }
+
+  if (typeof loc.lat === 'number' && typeof loc.lng === 'number' && !isNaN(loc.lat) && !isNaN(loc.lng)) {
+    return isPointInPolygon({ lat: loc.lat, lng: loc.lng }, targetArea.coordinates);
+  }
+
+  const text = `${loc.address || ''} ${loc.name || ''} ${loc.details || ''}`.toLowerCase();
+  if (!text.trim()) return false;
+
+  const targetTokens = (targetArea.name || '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3);
+
+  return targetTokens.some((token) => text.includes(token));
 }
 
 
