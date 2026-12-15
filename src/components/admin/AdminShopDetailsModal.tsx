@@ -29,6 +29,8 @@ import {
 import { StoreProductManager } from '../StoreProductManager';
 import { AdminBlockModal } from './AdminBlockModal';
 import { AdminStoreDisbursementModal } from './AdminStoreDisbursementModal';
+import { ShopZoneSelector } from './ShopZoneSelector';
+import { GLOBAL_ZONE_ID, getShopAssignedZoneIds, getShopZoneInfo } from '@/lib/geofenceUtils';
 import { LifetimeDataNotice } from './LifetimeDataNotice';
 import { useAdminLifetimeData } from '@/hooks/useAdminLifetimeData';
 import { useHelperLabel } from '@/hooks/useHelperLabel';
@@ -57,6 +59,9 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
   const [showBlockModal, setShowBlockModal] = React.useState(false);
   const [showDisburseModal, setShowDisburseModal] = React.useState(false);
   const [currentShop, setCurrentShop] = React.useState<Shop>(shop);
+  const allowedAreas = fallbackStore.pricingSettings.allowedDeliveryAreas || [];
+  const [selectedZoneIds, setSelectedZoneIds] = React.useState<string[]>(() => getShopAssignedZoneIds(shop));
+  const [savingZones, setSavingZones] = React.useState(false);
   // A photo whose link has stopped working is shown as missing, with the upload
   // button and a note — hiding it left the admin nothing to notice or fix.
   const photo = useBrokenImage(currentShop?.photoUrl);
@@ -70,6 +75,7 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
 
   React.useEffect(() => {
     setCurrentShop(shop);
+    setSelectedZoneIds(getShopAssignedZoneIds(shop));
     setCurrentStatus(
       shop.status === 'Pending' || shop.status === 'PENDING'
         ? 'Pending'
@@ -625,6 +631,59 @@ export const AdminShopDetailsModal: React.FC<AdminShopDetailsModalProps> = ({
               </div>
             )}
           </div>
+
+          {/* Service Zone Assignment */}
+          {(() => {
+            const zoneInfo = getShopZoneInfo(currentShop, allowedAreas);
+            const currentIds = zoneInfo.isGlobal ? [] : zoneInfo.zoneIds;
+            const hasZoneChanges =
+              currentIds.length !== selectedZoneIds.length ||
+              currentIds.some((id) => !selectedZoneIds.includes(id));
+
+            const handleSaveZones = async () => {
+              setSavingZones(true);
+              try {
+                const updates: Partial<Shop> =
+                  selectedZoneIds.length === 0
+                    ? { isGlobal: true, areaId: GLOBAL_ZONE_ID, areaIds: [GLOBAL_ZONE_ID] }
+                    : { isGlobal: false, areaId: selectedZoneIds[0], areaIds: selectedZoneIds };
+                await fallbackStore.updateShop(shop.id, updates);
+                setCurrentShop((prev) => ({ ...prev, ...updates }));
+                if (onShopUpdated) onShopUpdated();
+                showAlert(
+                  'জোন আপডেট সম্পন্ন',
+                  selectedZoneIds.length === 0
+                    ? `"${currentShop.name}" এখন Global (সকল জোন) হিসেবে সেট করা হয়েছে।`
+                    : `"${currentShop.name}" নির্ধারিত জোনে অ্যাসাইন করা হয়েছে।`,
+                  'success'
+                );
+              } finally {
+                setSavingZones(false);
+              }
+            };
+
+            return (
+              <div className="space-y-2">
+                <ShopZoneSelector
+                  areas={allowedAreas}
+                  selectedZoneIds={selectedZoneIds}
+                  onChange={setSelectedZoneIds}
+                  shopLocation={currentShop.location}
+                  compact
+                />
+                {hasZoneChanges && (
+                  <button
+                    type="button"
+                    disabled={savingZones}
+                    onClick={handleSaveZones}
+                    className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-sm transition-all cursor-pointer disabled:opacity-60"
+                  >
+                    {savingZones ? 'সংরক্ষণ হচ্ছে...' : 'জোন পরিবর্তন সংরক্ষণ করুন'}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Order Receiving Capability */}
           <div className="bg-purple-50/80 rounded-2xl p-4 border border-purple-200/80 flex items-center justify-between gap-3">

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { OrderDetailsView } from './OrderDetailsView';
 import { ServiceTickerHeader } from './ServiceTickerHeader';
@@ -8,9 +8,11 @@ import { StoreGrid } from './StoreGrid';
 import { AddCustomItemModal } from './AddCustomItemModal';
 import { CustomRequestModal } from './CustomRequestModal';
 import { StorePage } from './StorePage';
+import { ZoneSelectModal } from './ZoneSelectModal';
 import { OrderItem, Shop, Order } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { DEFAULT_SERVICES, isOrderTimingOpen } from '@/lib/pricing';
+import { useCustomerZone } from '@/hooks/useCustomerZone';
 import { Sparkles, ShoppingBag, Clock } from 'lucide-react';
 import { hapticFeedback } from '@/lib/native';
 import { HomeSearchBox } from './HomeSearchBox';
@@ -38,7 +40,19 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
   const [showCustomRequestModal, setShowCustomRequestModal] = useState(false);
   const [customRequestInitialHint, setCustomRequestInitialHint] = useState('');
   const [customRequestInitialDesc, setCustomRequestInitialDesc] = useState('');
+  const inlineFormRef = useRef<HTMLDivElement | null>(null);
   const { cartItems, cartShop, openCartDrawer, totalCartCount, subtotal, addCustomItem } = useCart();
+  const {
+    hasZones,
+    pricingLoaded,
+    shopsLoaded,
+    allowedAreas,
+    selectedZoneId,
+    needsZoneSelection,
+    customerZoneIds,
+    showDirectCustomForm,
+    setSelectedZone,
+  } = useCustomerZone();
 
   // Open order from notification. The initial state above only covers a
   // mount that already has the id; a tap while home is on screen, or the
@@ -202,6 +216,14 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
       return;
     }
 
+    // If customer is outside available store zones, the Custom Order Form is already displayed inline
+    if (showDirectCustomForm) {
+      if (selectedSvc) setCustomRequestInitialHint(selectedSvc);
+      if (desc) setCustomRequestInitialDesc(desc);
+      inlineFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
     if (!user) {
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('open_custom_request_after_login', 'true');
@@ -272,25 +294,76 @@ export const CustomerHome: React.FC<CustomerHomeProps> = ({
         </div>
       )}
 
-      {/* ── 1. Full Banner Image Slider ── */}
-      <ServiceTickerHeader
-        onOpenCustomRequest={(hint) => handleOpenCustomRequest(hint)}
-      />
+      {/* ── 1. Loading check or Direct Custom Order Form when outside available store zones ── */}
+      {!isMounted || !pricingLoaded || !shopsLoaded ? (
+        <div className="space-y-3 animate-pulse py-2">
+          <div className="h-32 rounded-3xl bg-gray-100" />
+          <div className="h-12 rounded-2xl bg-gray-100" />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="h-24 rounded-2xl bg-gray-100" />
+            <div className="h-24 rounded-2xl bg-gray-100" />
+          </div>
+        </div>
+      ) : showDirectCustomForm ? (
+        <div ref={inlineFormRef} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <CustomRequestModal
+            isOpen={true}
+            inline={true}
+            onClose={() => {}}
+            initialService={customRequestInitialHint || selectedService}
+            initialDescription={customRequestInitialDesc}
+            onSelectService={(svc) => {
+              handleSelectService(svc);
+            }}
+            onOrderCreated={(order) => {
+              setCustomRequestInitialHint('');
+              setCustomRequestInitialDesc('');
+              if (order.service) {
+                handleSelectService(order.service);
+              }
+              setSelectedOrderId(order.id);
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          {/* ── 1. Full Banner Image Slider ── */}
+          <ServiceTickerHeader
+            onOpenCustomRequest={(hint) => handleOpenCustomRequest(hint)}
+          />
 
-      {/* ── 2. Searchbox Right After Slider ── */}
-      <HomeSearchBox
-        onOpenCustomRequest={(q) => handleOpenCustomRequest(q)}
-        onStoreClick={(shop) => setSelectedShop(shop)}
-      />
+          {/* ── 2. Searchbox Right After Slider ── */}
+          <HomeSearchBox
+            onOpenCustomRequest={(q) => handleOpenCustomRequest(q)}
+            onStoreClick={(shop) => setSelectedShop(shop)}
+            customerZoneIds={customerZoneIds}
+            allowedAreas={allowedAreas}
+            isOutOfZone={showDirectCustomForm}
+          />
 
-      {/* ── 3. Store Grid with "Select Service" Filter & Infinite Scroll ── */}
-      <StoreGrid
-        selectedService={selectedService}
-        onSelectService={handleSelectService}
-        resetTrigger={resetTrigger}
-        onStoreClick={(shop) => setSelectedShop(shop)}
-        onOpenCustomRequest={(hint) => handleOpenCustomRequest(hint)}
-      />
+          {/* ── 3. Store Grid with "Select Service" Filter & Infinite Scroll ── */}
+          <StoreGrid
+            selectedService={selectedService}
+            onSelectService={handleSelectService}
+            resetTrigger={resetTrigger}
+            onStoreClick={(shop) => setSelectedShop(shop)}
+            onOpenCustomRequest={(hint) => handleOpenCustomRequest(hint)}
+            customerZoneIds={customerZoneIds}
+            allowedAreas={allowedAreas}
+            suppressInitialPopup={needsZoneSelection || showDirectCustomForm}
+          />
+        </>
+      )}
+
+      {/* Initial Zone Selection Modal */}
+      {isMounted && hasZones && needsZoneSelection && (
+        <ZoneSelectModal
+          isOpen={true}
+          areas={allowedAreas}
+          selectedZoneId={selectedZoneId}
+          onSelect={(zoneId) => setSelectedZone(zoneId)}
+        />
+      )}
 
       {/* Modals */}
       <AddCustomItemModal

@@ -81,7 +81,13 @@ import {
   resolveStoreTypeValue,
 } from './pricing';
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
-import { isHelperEligibleForOrder, getAreasForOrder, isHelperInAnyZone, isUserInZoneScope } from './geofenceUtils';
+import {
+  isHelperEligibleForOrder,
+  getAreasForOrder,
+  isHelperInAnyZone,
+  isUserInZoneScope,
+  normalizeShopZoneFields,
+} from './geofenceUtils';
 import { isOrderOpen } from './orderStatus';
 import { getShopOrderEffectivePrice, getOrderStoreFallbackPrice } from './itemUtils';
 import { detectClientOrderContext } from './clientPlatform';
@@ -985,6 +991,8 @@ class FallbackStore {
   public coinTransactions: Map<string, CoinTransaction[]> = new Map();
   public serverAddresses: Map<string, ServerAddress> = new Map();
   public pricingSettings: PricingSettings = DEFAULT_PRICING_SETTINGS;
+  public pricingLoaded: boolean = false;
+  public shopsLoaded: boolean = false;
   public helperDisplayName: string = getCachedHelperLabel();
   private _helperLabelFetchPromise: Promise<string> | null = null;
   private _helperLabelFetchedUidInMemory: string | null = null;
@@ -1175,12 +1183,17 @@ class FallbackStore {
       const unsub = onSnapshot(
         doc(db, 'settings', 'pricing'),
         (docSnap) => {
+          this.pricingLoaded = true;
           if (docSnap.exists()) {
             this.pricingSettings = { ...DEFAULT_PRICING_SETTINGS, ...(docSnap.data() as PricingSettings) };
-            this.notify();
           }
+          this.notify();
         },
-        (err) => console.warn('[Firestore] PricingSettings (global) sync note:', err)
+        (err) => {
+          this.pricingLoaded = true;
+          this.notify();
+          console.warn('[Firestore] PricingSettings (global) sync note:', err);
+        }
       );
       this._unsubPricingListener = unsub;
     } catch (err) {
@@ -1751,6 +1764,7 @@ class FallbackStore {
         parsedShops.forEach(([id, s]) => {
           if (id && s) this.shops.set(id, s);
         });
+        if (this.shops.size > 0) this.shopsLoaded = true;
       }
 
       const parsedStoreProducts = this.safeParse<[string, StoreProduct][]>('jamanot_store_products_store');
@@ -1836,6 +1850,7 @@ class FallbackStore {
       const savedPricing = this.safeParse<PricingSettings>('jamanot_pricing_store');
       if (savedPricing && typeof savedPricing === 'object') {
         this.pricingSettings = { ...DEFAULT_PRICING_SETTINGS, ...savedPricing };
+        this.pricingLoaded = true;
       }
     } catch (e) {
       console.warn('Local storage hydration error:', e);
@@ -2262,10 +2277,15 @@ class FallbackStore {
           this.shops.set(docSnap.id, docSnap.data() as Shop);
         });
         this._shopsCachedAt = Date.now();
+        this.shopsLoaded = true;
         this.scheduleLocalStoreSave();
         this.notify();
       })
-      .catch((err) => console.warn('[Firestore] Shops getDocs note:', err))
+      .catch((err) => {
+        this.shopsLoaded = true;
+        this.notify();
+        console.warn('[Firestore] Shops getDocs note:', err);
+      })
       .finally(() => {
         this._shopsLoad = null;
       });
@@ -2971,10 +2991,15 @@ class FallbackStore {
               this.shops.set(id, { ...s, id });
             }
           });
+          this.shopsLoaded = true;
           this.scheduleLocalStoreSave();
           this.notify();
         },
-        (err) => console.warn('[Firestore] shops realtime sync note:', err)
+        (err) => {
+          this.shopsLoaded = true;
+          this.notify();
+          console.warn('[Firestore] shops realtime sync note:', err);
+        }
       )
     );
 
@@ -4837,11 +4862,14 @@ class FallbackStore {
 
   public async saveCustomerLocation(uid: string, location: LocationData, areaId?: string) {
     const existing = this.users.get(uid);
+    const areas = this.pricingSettings?.allowedDeliveryAreas || [];
+    const hasCoords = typeof location?.lat === 'number' && typeof location?.lng === 'number';
+    const resolvedAreaId = areas.length > 0 && hasCoords ? areaId : (areaId || existing?.areaId);
     const updated: Partial<UserProfile> = {
       defaultDeliveryLocation: location,
-      areaId: areaId || existing?.areaId,
-      assignedAreaIds: areaId
-        ? Array.from(new Set([...(existing?.assignedAreaIds || []), areaId]))
+      areaId: resolvedAreaId,
+      assignedAreaIds: resolvedAreaId
+        ? Array.from(new Set([...(existing?.assignedAreaIds || []), resolvedAreaId]))
         : existing?.assignedAreaIds,
     };
     if (existing) {
@@ -4850,7 +4878,11 @@ class FallbackStore {
     this.scheduleLocalStoreSave();
     this.notify();
     try {
-      await setDoc(doc(db, 'users', uid), cleanForFirestore(updated), { merge: true });
+      const firestorePayload = cleanForFirestore({
+        ...updated,
+        ...(areas.length > 0 && hasCoords && !resolvedAreaId ? { areaId: null } : {}),
+      });
+      await setDoc(doc(db, 'users', uid), firestorePayload, { merge: true });
     } catch (e: any) {
       console.warn('[Firestore] saveCustomerLocation note:', e?.message || e);
     }
@@ -9461,11 +9493,15 @@ class FallbackStore {
   }
 
   public async saveShop(shop: Shop) {
+    const normalizedShop = normalizeShopZoneFields(
+      shop,
+      this.pricingSettings?.allowedDeliveryAreas
+    );
     const shopToSave: Shop = {
-      ...shop,
-      status: shop.status || 'Approved',
-      isOpen: shop.isOpen !== undefined ? shop.isOpen : true,
-      canReceiveOrders: shop.canReceiveOrders !== undefined ? shop.canReceiveOrders : true,
+      ...normalizedShop,
+      status: normalizedShop.status || 'Approved',
+      isOpen: normalizedShop.isOpen !== undefined ? normalizedShop.isOpen : true,
+      canReceiveOrders: normalizedShop.canReceiveOrders !== undefined ? normalizedShop.canReceiveOrders : true,
     };
     this.shops.set(shopToSave.id, shopToSave);
     this.scheduleLocalStoreSave();
@@ -9480,7 +9516,10 @@ class FallbackStore {
   public async updateShop(shopId: string, updates: Partial<Shop>) {
     const existing = this.shops.get(shopId);
     if (!existing) return;
-    const updated: Shop = { ...existing, ...updates, updatedAt: new Date().toISOString() };
+    const updated: Shop = normalizeShopZoneFields(
+      { ...existing, ...updates, updatedAt: new Date().toISOString() },
+      this.pricingSettings?.allowedDeliveryAreas
+    );
     this.shops.set(shopId, updated);
     this.scheduleLocalStoreSave();
     this.notify();
@@ -10681,37 +10720,43 @@ class FallbackStore {
 
     // Create / update Shop document so this store appears in the helpers' shop list
     const shopId = `store-${existing.userId}`;
-    const shop: Shop = {
-      id: shopId,
-      name: existing.storeName,
-      type: resolveStoreTypeValue(existing.storeType, this.pricingSettings?.storeTypes),
-      description: existing.storeDescription,
-      photoUrl: existing.photoUrl,
-      contactPerson: existing.ownerName,
-      whatsapp: existing.ownerWhatsapp,
-      managerName: existing.managerName,
-      managerWhatsapp: existing.managerWhatsapp,
-      location: existing.location,
-      addedByHelperId: existing.userId,
-      addedByHelperName: existing.userName,
-      ownerUserId: existing.userId,
-      ownerUserEmail: existing.userEmail,
-      applicationId: existing.id,
-      createdAt: existing.createdAt,
-      updatedAt: new Date().toISOString(),
-      commissionPercent: existing.commissionPercent,
-      status: 'Approved',
-      canReceiveOrders: true,
-      bkashNumber: existing.bkashNumber,
-      bkashType: existing.bkashType,
-      nagadNumber: existing.nagadNumber,
-      nagadType: existing.nagadType,
-      bankName: existing.bankName,
-      bankAccountName: existing.bankAccountName,
-      bankAccountNumber: existing.bankAccountNumber,
-      bankBranch: existing.bankBranch,
-      bankRouting: existing.bankRouting,
-    };
+    const shop: Shop = normalizeShopZoneFields(
+      {
+        id: shopId,
+        name: existing.storeName,
+        type: resolveStoreTypeValue(existing.storeType, this.pricingSettings?.storeTypes),
+        description: existing.storeDescription,
+        photoUrl: existing.photoUrl,
+        contactPerson: existing.ownerName,
+        whatsapp: existing.ownerWhatsapp,
+        managerName: existing.managerName,
+        managerWhatsapp: existing.managerWhatsapp,
+        location: existing.location,
+        addedByHelperId: existing.userId,
+        addedByHelperName: existing.userName,
+        ownerUserId: existing.userId,
+        ownerUserEmail: existing.userEmail,
+        applicationId: existing.id,
+        createdAt: existing.createdAt,
+        updatedAt: new Date().toISOString(),
+        commissionPercent: existing.commissionPercent,
+        status: 'Approved',
+        canReceiveOrders: true,
+        areaId: existing.areaId,
+        areaIds: existing.areaIds,
+        isGlobal: existing.isGlobal,
+        bkashNumber: existing.bkashNumber,
+        bkashType: existing.bkashType,
+        nagadNumber: existing.nagadNumber,
+        nagadType: existing.nagadType,
+        bankName: existing.bankName,
+        bankAccountName: existing.bankAccountName,
+        bankAccountNumber: existing.bankAccountNumber,
+        bankBranch: existing.bankBranch,
+        bankRouting: existing.bankRouting,
+      },
+      this.pricingSettings?.allowedDeliveryAreas
+    );
     this.shops.set(shopId, shop);
 
     // Update user profile: mark as approved store

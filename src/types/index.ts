@@ -356,6 +356,9 @@ export interface StoreApplication {
   reviewedAt?: string;
   reviewNote?: string;
   photoUrl?: string;          // Store profile photo (base64 or URL)
+  areaId?: string;            // Primary assigned service zone ID (or 'GLOBAL')
+  areaIds?: string[];         // Assigned service zone IDs (or ['GLOBAL'])
+  isGlobal?: boolean;         // If true, visible across all service zones
 
   // Banking & Mobile Payment Accounts for Disbursement
   bkashNumber?: string;
@@ -405,6 +408,9 @@ export interface Shop {
   isFeatured?: boolean;       // Admin-selected featured store shown at the top
   featuredOrder?: number;     // Optional custom order/priority for featured stores (lower number = higher priority)
   featuredAt?: string;        // Timestamp when marked as featured
+  areaId?: string;            // Primary assigned service zone ID (or 'GLOBAL')
+  areaIds?: string[];         // Assigned service zone IDs (or ['GLOBAL'])
+  isGlobal?: boolean;         // If true (or no specific zone assigned), store defaults to Global
 
   // Banking & Mobile Payment Accounts for Disbursement
   bkashNumber?: string;

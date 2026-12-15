@@ -46,10 +46,12 @@ export async function ensureOrderCoordinates(
   // 2. If coordinates already exist:
   if (lat !== undefined && lng !== undefined && !isNaN(lat) && !isNaN(lng)) {
     const matched = getAreasForPoint({ lat, lng }, allowedAreas);
-    const areaId = matched.length > 0 ? matched[0].id : (user?.areaId || undefined);
+    const areaId = allowedAreas.length > 0
+      ? (matched.length > 0 ? matched[0].id : undefined)
+      : (user?.areaId || undefined);
 
     // If user's profile is missing areaId or default coordinates, save it
-    if (user?.uid && (!user.areaId || !user.defaultDeliveryLocation?.lat)) {
+    if (user?.uid && (!user.defaultDeliveryLocation?.lat || (matched.length > 0 && !user.areaId))) {
       const locData: LocationData = {
         address: addressText || user.defaultDeliveryLocation?.address || 'Current Location',
         lat,

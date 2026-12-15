@@ -5,6 +5,7 @@ import { X, Store, Check, AlertCircle, MapPin, Edit } from 'lucide-react';
 import { fallbackStore } from '@/lib/firebase';
 import { parseStoreTypes, resolveShopStoreType } from '@/lib/pricing';
 import { Shop, LocationData } from '@/types';
+import { getShopZoneInfo } from '@/lib/geofenceUtils';
 import { MapPickerModal } from './MapPickerModal';
 
 interface EditStoreModalProps {
@@ -225,12 +226,25 @@ export const EditStoreModal: React.FC<EditStoreModalProps> = ({ shop, onClose })
                 )}
               </div>
 
-              {/* 7. কমিশন (Read-only) */}
-              <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4 mt-2">
-                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">💰 প্রতি অর্ডারে কমিশন (এডমিন নির্ধারিত)</label>
-                <div className="text-lg font-black text-gray-800 mt-1">
-                  {shop.commissionPercent !== undefined ? `${shop.commissionPercent}%` : 'N/A'}
+              {/* 7. কমিশন ও জোন (Read-only) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-2">
+                <div className="bg-gray-50 border border-gray-100 rounded-2xl p-4">
+                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">💰 প্রতি অর্ডারে কমিশন (এডমিন নির্ধারিত)</label>
+                  <div className="text-lg font-black text-gray-800 mt-1">
+                    {shop.commissionPercent !== undefined ? `${shop.commissionPercent}%` : 'N/A'}
+                  </div>
                 </div>
+                {(() => {
+                  const zoneInfo = getShopZoneInfo(shop, fallbackStore.pricingSettings.allowedDeliveryAreas);
+                  return (
+                    <div className="bg-emerald-50/60 border border-emerald-100 rounded-2xl p-4">
+                      <label className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider block">📍 সার্ভিস জোন (এডমিন নির্ধারিত)</label>
+                      <div className="text-xs font-black text-emerald-950 mt-1.5 leading-snug">
+                        {zoneInfo.isGlobal ? '🌐 Global (All Zones)' : zoneInfo.zoneNames.join(', ')}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Submit */}

@@ -5,6 +5,8 @@ import { Shop } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { MapPin, Store } from 'lucide-react';
 import { ShopPhoto } from './ShopPhoto';
+import { useCustomerZone } from '@/hooks/useCustomerZone';
+import { isShopVisibleForCustomerZones } from '@/lib/geofenceUtils';
 
 interface StorePickupInputProps {
   value: string;
@@ -33,6 +35,7 @@ export const StorePickupInput: React.FC<StorePickupInputProps> = ({
   const [isFocused, setIsFocused] = useState(false);
   const [justSelected, setJustSelected] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const { selectedZoneId, allowedAreas } = useCustomerZone();
 
   useEffect(() => {
     const sync = () => {
@@ -73,6 +76,9 @@ export const StorePickupInput: React.FC<StorePickupInputProps> = ({
     const scored: { shop: Shop; score: number }[] = [];
 
     for (const shop of shops) {
+      if (selectedZoneId && !isShopVisibleForCustomerZones(shop, [selectedZoneId], allowedAreas)) {
+        continue;
+      }
       const name = (shop.name || '').trim();
       if (!name) continue;
       const normName = name.replace(/\s+/g, '').toLowerCase();
@@ -97,7 +103,7 @@ export const StorePickupInput: React.FC<StorePickupInputProps> = ({
 
     scored.sort((a, b) => b.score - a.score || a.shop.name.localeCompare(b.shop.name));
     return scored.slice(0, 6).map((s) => s.shop);
-  }, [value, shops]);
+  }, [value, shops, selectedZoneId, allowedAreas]);
 
   const showDropdown = isFocused && !justSelected && suggestions.length > 0;
 

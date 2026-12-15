@@ -3,7 +3,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { ShopPhoto } from './ShopPhoto';
 import { fallbackStore } from '@/lib/firebase';
-import { Shop, StoreProduct } from '@/types';
+import { AllowedAreaPolygon, Shop, StoreProduct } from '@/types';
+import { isShopVisibleForCustomerZones } from '@/lib/geofenceUtils';
 import { useCart } from '@/context/CartContext';
 import { DEFAULT_SERVICES, resolveShopStoreType } from '@/lib/pricing';
 import { hapticFeedback } from '@/lib/native';
@@ -24,6 +25,9 @@ import {
 interface HomeSearchBoxProps {
   onOpenCustomRequest: (searchQuery?: string) => void;
   onStoreClick?: (shop: Shop) => void;
+  customerZoneIds?: string[] | null;
+  allowedAreas?: AllowedAreaPolygon[];
+  isOutOfZone?: boolean;
 }
 
 // Target 5-7 best match items at a time to keep UI fast, lag-free and compact
@@ -149,6 +153,9 @@ function scoreService(service: string, query: string): number {
 export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
   onOpenCustomRequest,
   onStoreClick,
+  customerZoneIds,
+  allowedAreas,
+  isOutOfZone = false,
 }) => {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
@@ -175,14 +182,18 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
 
   useEffect(() => {
     const sync = () => {
-      const unblockedShops = Array.from(fallbackStore.shops.values()).filter(
-        (s) =>
-          !s.isBlocked &&
-          s.status !== 'Rejected' &&
-          s.status !== 'REJECTED' &&
-          (!s.status || s.status === 'Approved' || s.status === 'APPROVED') &&
-          fallbackStore.getProductsForShop(s.id, s.ownerUserId).length > 0
-      );
+      const unblockedShops = isOutOfZone
+        ? []
+        : Array.from(fallbackStore.shops.values()).filter(
+            (s) =>
+              !s.isBlocked &&
+              s.status !== 'Rejected' &&
+              s.status !== 'REJECTED' &&
+              (!s.status || s.status === 'Approved' || s.status === 'APPROVED') &&
+              (customerZoneIds === undefined ||
+                isShopVisibleForCustomerZones(s, customerZoneIds, allowedAreas)) &&
+              fallbackStore.getProductsForShop(s.id, s.ownerUserId).length > 0
+          );
       const validShopIds = new Set(unblockedShops.map((s) => s.id));
       unblockedShops.forEach((s) => {
         if (s.ownerUserId) validShopIds.add(s.ownerUserId);
@@ -211,7 +222,7 @@ export const HomeSearchBox: React.FC<HomeSearchBoxProps> = ({
     fallbackStore.loadStoreProducts();
     const unsub = fallbackStore.subscribe(sync);
     return () => unsub();
-  }, []);
+  }, [customerZoneIds, allowedAreas, isOutOfZone]);
 
   // Smooth automatic placeholder rotation through service types
   useEffect(() => {

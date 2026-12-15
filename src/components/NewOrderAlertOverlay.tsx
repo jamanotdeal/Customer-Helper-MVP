@@ -154,62 +154,67 @@ export const NewOrderAlertOverlay: React.FC<NewOrderAlertOverlayProps> = ({
   return (
     <div
       style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0 }}
-      className="z-[9999] bg-red-950/85 backdrop-blur-md flex flex-col items-center justify-center p-4 animate-in fade-in duration-300"
+      className="z-[9999] bg-red-950/85 backdrop-blur-md flex flex-col items-center p-4 overflow-y-auto overflow-x-hidden animate-in fade-in duration-300"
     >
       {/* Pulsing background glow */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 rounded-full bg-red-500/20 animate-ping" />
       </div>
 
-      {/* Header Row: Title, Mute Button */}
-      <div className="w-full max-w-sm flex items-center justify-between mb-3 relative z-10">
-        <div className="flex items-center space-x-2">
-          <div className="w-8 h-8 bg-red-500/30 rounded-full flex items-center justify-center animate-bounce">
-            <Bell className="w-4 h-4 text-white" />
-          </div>
-          <div>
-            <span className="text-white font-black text-sm block">🚨 নতুন অর্ডার এসেছে!</span>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          {/* Mute button */}
-          <button
-            onClick={onDismissAll}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition-all shadow-sm active:scale-95"
-            title="মিউট করুন এবং বন্ধ করুন"
-          >
-            <VolumeX className="w-3.5 h-3.5" />
-            <span>মিউট</span>
-          </button>
-        </div>
-      </div>
-
-      <div className="relative w-full max-w-sm flex items-center justify-center z-10">
-        {/* Left Navigation Arrow */}
-        {orderIdList.length > 1 && (
-          <button
-            onClick={goPrev}
-            disabled={safeIdx === 0}
-            className="absolute -left-6 md:-left-16 z-20 w-11 h-11 rounded-full bg-white hover:bg-red-50 text-red-600 shadow-2xl border border-red-200 flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none transition-all hover:scale-110 active:scale-95 shrink-0"
-            aria-label="Previous order"
-          >
-            <ChevronLeft className="w-7 h-7 stroke-[3px]" />
-          </button>
-        )}
-
-        {/* Card */}
-        <div className="w-full bg-white rounded-3xl shadow-2xl border-2 border-red-400 relative overflow-hidden animate-in zoom-in-95 duration-300">
-          <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500" />
-
-          {/* Counter badge if multiple orders */}
-          {orderIdList.length > 1 && (
-            <div className="absolute top-3 right-3 bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">
-              {safeIdx + 1} / {orderIdList.length}
+      <div className="w-full max-w-sm my-auto flex flex-col items-center relative z-10">
+        {/* Header Row: Title, Mute Button */}
+        <div className="w-full flex items-center justify-between mb-3 shrink-0">
+          <div className="flex items-center space-x-2">
+            <div className="w-8 h-8 bg-red-500/30 rounded-full flex items-center justify-center animate-bounce">
+              <Bell className="w-4 h-4 text-white" />
             </div>
+            <div>
+              <span className="text-white font-black text-sm block">🚨 নতুন অর্ডার এসেছে!</span>
+            </div>
+          </div>
+
+          <div className="flex items-center space-x-2">
+            {/* Mute button */}
+            <button
+              onClick={onDismissAll}
+              className="flex items-center space-x-1 px-3 py-1.5 rounded-xl bg-white/20 hover:bg-white/30 text-white text-xs font-bold transition-all shadow-sm active:scale-95"
+              title="মিউট করুন এবং বন্ধ করুন"
+            >
+              <VolumeX className="w-3.5 h-3.5" />
+              <span>মিউট</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="relative w-full flex items-center justify-center">
+          {/* Left Navigation Arrow */}
+          {orderIdList.length > 1 && (
+            <button
+              onClick={goPrev}
+              disabled={safeIdx === 0}
+              className="absolute -left-6 md:-left-16 z-20 w-11 h-11 rounded-full bg-white hover:bg-red-50 text-red-600 shadow-2xl border border-red-200 flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none transition-all hover:scale-110 active:scale-95 shrink-0"
+              aria-label="Previous order"
+            >
+              <ChevronLeft className="w-7 h-7 stroke-[3px]" />
+            </button>
           )}
 
-          <div className="p-5 space-y-4">
+          {/* Card */}
+          <div className="w-full bg-white rounded-3xl shadow-2xl border-2 border-red-400 relative overflow-hidden animate-in zoom-in-95 duration-300 flex flex-col max-h-[75vh]">
+            <div className="h-1.5 w-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-500 shrink-0" />
+
+            {/* Counter badge if multiple orders */}
+            {orderIdList.length > 1 && (
+              <div className="absolute top-3 right-3 z-10 pointer-events-none bg-red-600 text-white text-[10px] font-black px-2 py-0.5 rounded-full shadow-md">
+                {safeIdx + 1} / {orderIdList.length}
+              </div>
+            )}
+
+            <div
+              key={order.id}
+              className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto overscroll-contain"
+              style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
+            >
             {/* Order ID & Fee row */}
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-1.5">
@@ -446,101 +451,105 @@ export const NewOrderAlertOverlay: React.FC<NewOrderAlertOverlayProps> = ({
             )}
           </div>
 
-          {/* Slide navigation + dot indicators (only if multiple) */}
-          {orderIdList.length > 1 && (
-            <div className="px-5 pb-2">
-              <div className="flex items-center justify-between">
-                <button
-                  onClick={goPrev}
-                  disabled={safeIdx === 0}
-                  className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 transition-all"
-                >
-                  <ChevronLeft className="w-4 h-4 text-gray-700" />
-                </button>
-                <div className="flex items-center space-x-1.5">
-                  {orderIdList.map((_, i) => (
-                    <button
-                      key={i}
-                      onClick={() => setCurrentIdx(i)}
-                      className={`rounded-full transition-all ${
-                        i === safeIdx ? 'w-5 h-2 bg-red-500' : 'w-2 h-2 bg-gray-300 hover:bg-gray-400'
-                      }`}
-                    />
-                  ))}
+          {/* Footer: Slide navigation + Action buttons (always visible under scrollable content) */}
+          <div className="shrink-0 border-t border-gray-100 bg-white pt-2.5">
+            {/* Slide navigation + dot indicators (only if multiple) */}
+            {orderIdList.length > 1 && (
+              <div className="px-5 pb-2">
+                <div className="flex items-center justify-between">
+                  <button
+                    onClick={goPrev}
+                    disabled={safeIdx === 0}
+                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 transition-all"
+                  >
+                    <ChevronLeft className="w-4 h-4 text-gray-700" />
+                  </button>
+                  <div className="flex items-center space-x-1.5">
+                    {orderIdList.map((_, i) => (
+                      <button
+                        key={i}
+                        onClick={() => setCurrentIdx(i)}
+                        className={`rounded-full transition-all ${
+                          i === safeIdx ? 'w-5 h-2 bg-red-500' : 'w-2 h-2 bg-gray-300 hover:bg-gray-400'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    onClick={goNext}
+                    disabled={safeIdx === orderIdList.length - 1}
+                    className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 transition-all"
+                  >
+                    <ChevronRight className="w-4 h-4 text-gray-700" />
+                  </button>
                 </div>
+                <p className="text-center text-[10px] text-gray-400 font-medium mt-1">
+                  স্লাইড করে অন্য অর্ডার দেখুন
+                </p>
+              </div>
+            )}
+
+            {/* Action buttons: Accept, View Details, Dismiss */}
+            <div className="px-5 pb-5 pt-1 space-y-2">
+              <button
+                onClick={handleAcceptClick}
+                disabled={accepting}
+                className="w-full py-3.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl font-black text-sm shadow-lg active:scale-[0.98] transition-all disabled:opacity-60 flex items-center justify-center space-x-2"
+              >
+                {accepting ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>গ্রহণ করা হচ্ছে…</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>✅ Accept করুন (অর্ডার নিন)</span>
+                  </>
+                )}
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
                 <button
-                  onClick={goNext}
-                  disabled={safeIdx === orderIdList.length - 1}
-                  className="p-2 rounded-xl bg-gray-100 hover:bg-gray-200 disabled:opacity-30 transition-all"
+                  onClick={handleViewClick}
+                  className="py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-2xl font-extrabold text-xs transition-all flex items-center justify-center space-x-1.5 active:scale-95"
                 >
-                  <ChevronRight className="w-4 h-4 text-gray-700" />
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>বিস্তারিত দেখুন</span>
+                </button>
+
+                <button
+                  onClick={handleDismissThis}
+                  className="py-2.5 px-3 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-2xl font-extrabold text-xs transition-all flex items-center justify-center space-x-1.5 active:scale-95"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>সরিয়ে দিন</span>
                 </button>
               </div>
-              <p className="text-center text-[10px] text-gray-400 font-medium mt-1">
-                স্লাইড করে অন্য অর্ডার দেখুন
-              </p>
-            </div>
-          )}
-
-          {/* Action buttons: Accept, View Details, Dismiss */}
-          <div className="px-5 pb-5 pt-1 space-y-2">
-            <button
-              onClick={handleAcceptClick}
-              disabled={accepting}
-              className="w-full py-3.5 bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:to-teal-800 text-white rounded-2xl font-black text-sm shadow-lg active:scale-[0.98] transition-all disabled:opacity-60 flex items-center justify-center space-x-2"
-            >
-              {accepting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>গ্রহণ করা হচ্ছে…</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>✅ Accept করুন (অর্ডার নিন)</span>
-                </>
-              )}
-            </button>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                onClick={handleViewClick}
-                className="py-2.5 px-3 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-2xl font-extrabold text-xs transition-all flex items-center justify-center space-x-1.5 active:scale-95"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>বিস্তারিত দেখুন</span>
-              </button>
-
-              <button
-                onClick={handleDismissThis}
-                className="py-2.5 px-3 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-2xl font-extrabold text-xs transition-all flex items-center justify-center space-x-1.5 active:scale-95"
-              >
-                <X className="w-3.5 h-3.5" />
-                <span>সরিয়ে দিন</span>
-              </button>
             </div>
           </div>
+          </div>
+
+          {/* Right Navigation Arrow */}
+          {orderIdList.length > 1 && (
+            <button
+              onClick={goNext}
+              disabled={safeIdx === orderIdList.length - 1}
+              className="absolute -right-6 md:-right-16 z-20 w-11 h-11 rounded-full bg-white hover:bg-red-50 text-red-600 shadow-2xl border border-red-200 flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none transition-all hover:scale-110 active:scale-95 shrink-0"
+              aria-label="Next order"
+            >
+              <ChevronRight className="w-7 h-7 stroke-[3px]" />
+            </button>
+          )}
         </div>
 
-        {/* Right Navigation Arrow */}
-        {orderIdList.length > 1 && (
-          <button
-            onClick={goNext}
-            disabled={safeIdx === orderIdList.length - 1}
-            className="absolute -right-6 md:-right-16 z-20 w-11 h-11 rounded-full bg-white hover:bg-red-50 text-red-600 shadow-2xl border border-red-200 flex items-center justify-center disabled:opacity-30 disabled:pointer-events-none transition-all hover:scale-110 active:scale-95 shrink-0"
-            aria-label="Next order"
-          >
-            <ChevronRight className="w-7 h-7 stroke-[3px]" />
-          </button>
-        )}
+        {/* Footer hint */}
+        <p className="mt-4 text-white/70 text-[11px] font-medium text-center shrink-0">
+          {orderIdList.length > 1
+            ? `${orderIdList.length}টি নতুন রিকোয়েস্ট আছে — স্লাইড বা মিউট করতে পারেন`
+            : 'মিউট করলে রিকোয়েস্টটি লিস্টে থাকবে'}
+        </p>
       </div>
-
-      {/* Footer hint */}
-      <p className="mt-4 text-white/70 text-[11px] font-medium text-center relative z-10">
-        {orderIdList.length > 1
-          ? `${orderIdList.length}টি নতুন রিকোয়েস্ট আছে — স্লাইড বা মিউট করতে পারেন`
-          : 'মিউট করলে রিকোয়েস্টটি লিস্টে থাকবে'}
-      </p>
     </div>
   );
 };

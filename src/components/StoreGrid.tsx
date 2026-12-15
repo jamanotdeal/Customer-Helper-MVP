@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ShopPhoto } from './ShopPhoto';
-import { Shop, StoreProduct } from '@/types';
+import { AllowedAreaPolygon, Shop, StoreProduct } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
+import { isShopVisibleForCustomerZones } from '@/lib/geofenceUtils';
 import { Clock, Store, CircleDot, X, Package, ArrowLeft, Plus, Minus, Check, Search, ChevronLeft, ChevronRight, Sparkles, Layers, LayoutGrid } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
@@ -22,6 +23,9 @@ interface StoreGridProps {
   selectedService?: string;
   onSelectService?: (service: string) => void;
   resetTrigger?: number;
+  customerZoneIds?: string[] | null;
+  allowedAreas?: AllowedAreaPolygon[];
+  suppressInitialPopup?: boolean;
 }
 
 const INITIAL_COUNT = 8;
@@ -85,6 +89,9 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
   selectedService: propSelectedService,
   onSelectService,
   resetTrigger,
+  customerZoneIds,
+  allowedAreas,
+  suppressInitialPopup = false,
 }) => {
   const [shops, setShops] = useState<Shop[]>(() => {
     return Array.from(fallbackStore.shops.values()).filter(
@@ -226,6 +233,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
   // Open initial popup directly on first visit ONLY if customer hasn't selected any service
   useEffect(() => {
+    if (suppressInitialPopup) return;
     let savedService = '';
     try {
       savedService = localStorage.getItem('customer_selected_service') || '';
@@ -237,7 +245,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
       hasOpenedInitialPopupRef.current = true;
       setIsServicePopupOpen(true);
     }
-  }, [currentService]);
+  }, [currentService, suppressInitialPopup]);
 
   // Cleanup highlight timer on unmount
   useEffect(() => {
@@ -326,14 +334,20 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
   const filteredShops = useMemo(() => {
     if (!currentService) return [];
-    const matched = shops.filter((s) =>
-      isShopMatchingService(
+    const matched = shops.filter((s) => {
+      if (
+        customerZoneIds !== undefined &&
+        !isShopVisibleForCustomerZones(s, customerZoneIds, allowedAreas)
+      ) {
+        return false;
+      }
+      return isShopMatchingService(
         s,
         currentService,
         serviceStoreTypeMap,
         configuredStoreTypes
-      )
-    );
+      );
+    });
     const sorted = sortShopsByFeedbackAndNew(
       matched,
       fallbackStore.orderFeedbacks,
@@ -378,7 +392,7 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
     return deduplicated.filter(
       (shop) => fallbackStore.getProductsForShop(shop.id, shop.ownerUserId).length > 0
     );
-  }, [shops, currentService, serviceStoreTypeMap, configuredStoreTypes]);
+  }, [shops, currentService, serviceStoreTypeMap, configuredStoreTypes, customerZoneIds, allowedAreas]);
 
   const visible = filteredShops.slice(0, visibleCount);
   const hasMore = filteredShops.length > visibleCount;
@@ -545,15 +559,15 @@ export const StoreGrid: React.FC<StoreGridProps> = ({
 
         {/* Loading skeleton or prompt state or empty state or 2-column grid */}
         {!currentService ? (
-          <div className="space-y-2.5 animate-fade-in-up">
+          <div className="space-y-2.5 animate-fade-in-up p-3 rounded-2xl border-2 border-emerald-400/75 bg-emerald-50/35 ring-4 ring-emerald-500/10">
             <div className="flex items-center justify-between px-0.5">
               <div className="flex items-center gap-1.5">
                 <Layers className="w-4 h-4 text-emerald-600" />
-                <h3 className="text-xs sm:text-sm font-black text-gray-900">
+                <h3 className="text-xs sm:text-sm font-black text-emerald-950">
                   কোন সার্ভিসটি নিতে চান?
                 </h3>
               </div>
-              <span className="text-[11px] font-semibold text-gray-400">
+              <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
                 ট্যাপ করে বেছে নিন
               </span>
             </div>
