@@ -141,7 +141,8 @@ public class JamanotMessagingService extends FirebaseMessagingService {
         if ("new_order".equals(type)) {
             // Resurrection: if the user is on duty but our process was killed,
             // this push is the opportunity to bring the service back.
-            if (Prefs.onDuty(this) && Prefs.isDutyRole(this) && !DutyForegroundService.isRunning()) {
+            if (Prefs.onDuty(this) && Prefs.isDutyRole(this) && !DutyForegroundService.isRunning()
+                    && !Prefs.isDataSyncTimedOut(this)) {
                 try {
                     DutyForegroundService.start(this);
                 } catch (Exception e) {

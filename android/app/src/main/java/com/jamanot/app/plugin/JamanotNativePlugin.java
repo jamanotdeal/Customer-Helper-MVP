@@ -441,6 +441,7 @@ public class JamanotNativePlugin extends Plugin {
         }
 
         Prefs.setOnDuty(c, true);
+        Prefs.clearDataSyncTimedOut(c);
         try {
             DutyForegroundService.start(c);
             DutyWatchdogWorker.enqueue(c);

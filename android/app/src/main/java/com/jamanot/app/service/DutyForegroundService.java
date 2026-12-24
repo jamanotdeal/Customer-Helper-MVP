@@ -29,6 +29,7 @@ import com.jamanot.app.core.OrderAlertDispatcher;
 import com.jamanot.app.core.OrderMatcher;
 import com.jamanot.app.core.Prefs;
 import com.jamanot.app.receiver.RestartServiceReceiver;
+import com.jamanot.app.work.DutyWatchdogWorker;
 
 import java.util.Date;
 import java.util.List;
@@ -78,6 +79,7 @@ public class DutyForegroundService extends Service {
     /** Guards against alerting on the backlog that arrives with the first snapshot. */
     private long startedAt = 0L;
     private boolean firstSnapshotHandled = false;
+    private boolean timedOut = false;
 
     public static boolean isRunning() {
         return running;
@@ -110,6 +112,16 @@ public class DutyForegroundService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (timedOut) {
+            Log.w(TAG, "Ignoring start command after timeout — stopping.");
+            try {
+                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            } catch (Exception ignored) {
+            }
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+
         // Re-check on every start: the role may have changed since the service
         // was last launched (mode switch, logout, or a stale watchdog restart).
         if (!Prefs.isDutyRole(this) || !Prefs.onDuty(this) || Prefs.uid(this) == null) {
@@ -144,9 +156,10 @@ public class DutyForegroundService extends Service {
         // OEM kill, the watchdog, boot — is refused for it on Android 14+.
         // Falling back to dataSync keeps the order listener alive; the helper's
         // last known position still drives the radius check.
-        if (startForegroundAs(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)) return true;
-
-        NotificationHelper.postResumeDutyPrompt(this);
+        if (!Prefs.isDataSyncTimedOut(this)) {
+            if (startForegroundAs(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)) return true;
+            NotificationHelper.postResumeDutyPrompt(this);
+        }
         return false;
     }
 
@@ -368,19 +381,63 @@ public class DutyForegroundService extends Service {
         locationTracker.start();
     }
 
-    // ── Android 15 foreground-service timeout ───────────────────────────────
+    // ── Android 14/15 foreground-service timeout ────────────────────────────
 
     /**
-     * Android 15 caps a dataSync foreground service at 6 hours per 24, then calls
-     * this and forces a stop. Helpers run as type location and never hit it;
-     * Stores can, so we surface a tap-to-resume notification rather than going
-     * quiet without explanation.
+     * Android 15 (API 35) caps a dataSync foreground service at 6 hours per 24,
+     * then invokes this two-argument overload. The base {@link Service}
+     * implementation is a no-op and does not delegate to {@link #onTimeout(int)},
+     * so failing to override this causes ForegroundServiceDidNotStopInTimeException.
+     */
+    @Override
+    public void onTimeout(int startId, int fgsType) {
+        Log.w(TAG, "Foreground service timed out (startId=" + startId + ", fgsType=" + fgsType + ").");
+        handleTimeout(fgsType);
+    }
+
+    /**
+     * Kept for API 34 shortService completeness; funnels into the same shutdown
+     * path as the Android 15 two-argument callback.
      */
     @Override
     public void onTimeout(int startId) {
-        Log.w(TAG, "Foreground service timed out (Android 15 dataSync cap).");
-        NotificationHelper.postResumeDutyPrompt(this);
+        Log.w(TAG, "Foreground service timed out (startId=" + startId + ").");
+        handleTimeout(0);
+    }
+
+    private void handleTimeout(int fgsType) {
+        timedOut = true;
+        running = false;
+
+        // Immediately leave the foreground and stop unconditionally so
+        // ActivityManager gets confirmation before the short grace window ends,
+        // even if a newer startId was queued or follow-up work throws.
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+        } catch (Exception e) {
+            Log.w(TAG, "stopForeground failed during timeout: " + e.getMessage());
+        }
         stopSelf();
+
+        // Pause background restart attempts until the user opens the app (which
+        // resets Android 15's 6-hour dataSync budget) or the 24h window clears.
+        if (fgsType == 0 || (fgsType & ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) != 0) {
+            try {
+                Prefs.setDataSyncTimedOutAt(this, System.currentTimeMillis());
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to record dataSync timeout: " + e.getMessage());
+            }
+        }
+        try {
+            DutyWatchdogWorker.cancel(this);
+        } catch (Exception e) {
+            Log.w(TAG, "Watchdog cancel failed during timeout: " + e.getMessage());
+        }
+        try {
+            NotificationHelper.postResumeDutyPrompt(this);
+        } catch (Exception e) {
+            Log.w(TAG, "Resume prompt failed during timeout: " + e.getMessage());
+        }
     }
 
     // ── Teardown & restart ──────────────────────────────────────────────────
@@ -392,7 +449,7 @@ public class DutyForegroundService extends Service {
      */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        if (Prefs.onDuty(this) && Prefs.isDutyRole(this)) {
+        if (!timedOut && Prefs.onDuty(this) && Prefs.isDutyRole(this)) {
             scheduleRestart();
         }
         super.onTaskRemoved(rootIntent);

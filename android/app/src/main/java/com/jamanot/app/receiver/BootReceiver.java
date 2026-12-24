@@ -21,7 +21,8 @@ public class BootReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (!Prefs.onDuty(context) || !Prefs.isDutyRole(context) || Prefs.uid(context) == null) {
+        if (!Prefs.onDuty(context) || !Prefs.isDutyRole(context) || Prefs.uid(context) == null
+                || Prefs.isDataSyncTimedOut(context)) {
             return;
         }
 

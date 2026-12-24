@@ -24,6 +24,8 @@ import com.jamanot.app.core.PendingAlerts;
 import com.jamanot.app.core.PushReceipts;
 import com.jamanot.app.core.Prefs;
 import com.jamanot.app.plugin.JamanotNativePlugin;
+import com.jamanot.app.service.DutyForegroundService;
+import com.jamanot.app.work.DutyWatchdogWorker;
 
 import java.lang.ref.WeakReference;
 
@@ -235,6 +237,17 @@ public class MainActivity extends BridgeActivity {
         // over other apps (outstanding alerts are adopted by JS on resume).
         // Suspended, not discarded — see onStop.
         OrderOverlay.suspend(this);
+        // Bringing the app to the foreground resets Android 15's 6-hour dataSync
+        // runtime budget, so resume duty if a timeout paused it in the background.
+        Prefs.clearDataSyncTimedOut(this);
+        if (Prefs.onDuty(this) && Prefs.isDutyRole(this) && Prefs.uid(this) != null
+                && !DutyForegroundService.isRunning()) {
+            try {
+                DutyForegroundService.start(this);
+                DutyWatchdogWorker.enqueue(this);
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     @Override
