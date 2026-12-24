@@ -43,7 +43,10 @@ public class RestartServiceReceiver extends BroadcastReceiver {
         }
 
         if (ACTION_RESTART_DUTY.equals(action)) {
-            if (!Prefs.onDuty(context) || !Prefs.isDutyRole(context)) return;
+            if (!Prefs.onDuty(context) || !Prefs.isDutyRole(context)
+                    || Prefs.isDataSyncTimedOut(context)) {
+                return;
+            }
             try {
                 DutyForegroundService.start(context);
                 DutyWatchdogWorker.enqueue(context);

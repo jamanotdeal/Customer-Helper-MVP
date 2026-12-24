@@ -40,7 +40,8 @@ public class DutyWatchdogWorker extends Worker {
     public Result doWork() {
         Context c = getApplicationContext();
 
-        if (!Prefs.onDuty(c) || !Prefs.isDutyRole(c) || Prefs.uid(c) == null) {
+        if (!Prefs.onDuty(c) || !Prefs.isDutyRole(c) || Prefs.uid(c) == null
+                || Prefs.isDataSyncTimedOut(c)) {
             cancel(c);
             return Result.success();
         }

@@ -37,8 +37,12 @@ public final class Prefs {
     private static final String K_AUTO_OPEN = "autoOpenEnabled";
     private static final String K_SEEN = "seenNotifIds";
     private static final String K_SERVICE_STARTED = "serviceStartedAt";
+    private static final String K_DATASYNC_TIMED_OUT_AT = "dataSyncTimedOutAt";
     private static final String K_FCM_TOKEN = "fcmToken";
     private static final String K_PTR_ENABLED = "pullToRefreshEnabled";
+
+    /** Android 15 resets the 6-hour dataSync budget after 24h (or on foreground). */
+    private static final long DATASYNC_TIMEOUT_COOLDOWN_MS = 24L * 60 * 60 * 1000L;
 
     /** Matches DEFAULT_PRICING_SETTINGS.helperRadiusKm in src/lib/pricing.ts. */
     public static final float DEFAULT_RADIUS_KM = 3.5f;
@@ -191,6 +195,19 @@ public final class Prefs {
 
     public static void setServiceStartedAt(Context c, long t) {
         sp(c).edit().putLong(K_SERVICE_STARTED, t).apply();
+    }
+
+    public static void setDataSyncTimedOutAt(Context c, long t) {
+        sp(c).edit().putLong(K_DATASYNC_TIMED_OUT_AT, t).apply();
+    }
+
+    public static void clearDataSyncTimedOut(Context c) {
+        sp(c).edit().remove(K_DATASYNC_TIMED_OUT_AT).apply();
+    }
+
+    public static boolean isDataSyncTimedOut(Context c) {
+        long t = sp(c).getLong(K_DATASYNC_TIMED_OUT_AT, 0L);
+        return t > 0L && (System.currentTimeMillis() - t) < DATASYNC_TIMEOUT_COOLDOWN_MS;
     }
 
     public static String fcmToken(Context c) { return sp(c).getString(K_FCM_TOKEN, null); }
