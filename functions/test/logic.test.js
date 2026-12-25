@@ -465,5 +465,119 @@ console.log('recipient resolution');
     await assert.rejects(() => logChange({ params: { docId: 'o1' } }, 'orders', db));
   });
 
+  // ── zone-based order notification filtering ─────────────────────────────
+  console.log('zone-based notification filtering');
+
+  const zoneA = {
+    id: 'zone-a',
+    name: 'Zone A',
+    allHelpersAssigned: false,
+    assignedHelperIds: ['h-zone-a'],
+    coordinates: [
+      { lat: 23.80, lng: 90.40 },
+      { lat: 23.82, lng: 90.40 },
+      { lat: 23.82, lng: 90.42 },
+      { lat: 23.80, lng: 90.42 },
+    ],
+  };
+  const zoneB = {
+    id: 'zone-b',
+    name: 'Zone B',
+    allHelpersAssigned: false,
+    assignedHelperIds: ['h-zone-b'],
+    coordinates: [
+      { lat: 23.82, lng: 90.40 },
+      { lat: 23.84, lng: 90.40 },
+      { lat: 23.84, lng: 90.42 },
+      { lat: 23.82, lng: 90.42 },
+    ],
+  };
+  const zoneOpen = {
+    id: 'zone-open',
+    name: 'Open Zone',
+    allHelpersAssigned: true,
+    assignedHelperIds: [],
+    coordinates: [
+      { lat: 23.85, lng: 90.40 },
+      { lat: 23.87, lng: 90.40 },
+      { lat: 23.87, lng: 90.42 },
+      { lat: 23.85, lng: 90.42 },
+    ],
+  };
+  const zoneUsers = {
+    'h-zone-a': { fcmToken: 't-a', isHelper: true, helperType: 'commuter', assignedAreaIds: ['zone-a'] },
+    'h-zone-b': { fcmToken: 't-b', isHelper: true, helperType: 'commuter', assignedAreaIds: ['zone-b'] },
+    'h-zone-a-stale': { fcmToken: 't-as', isHelper: true, helperType: 'commuter', assignedAreaIds: ['zone-a'] }, // NOT in zoneA.assignedHelperIds
+    'h-all': { fcmToken: 't-all', isHelper: true, helperType: 'commuter', serveAllAreas: true },
+    'h-none': { fcmToken: 't-none', isHelper: true, helperType: 'commuter', assignedAreaIds: [] },
+  };
+  const zoneOrders = {
+    'ord-a': {
+      status: 'PENDING',
+      areaId: 'zone-a',
+      areaIds: ['zone-a'],
+      deliveryLocation: { lat: 23.81, lng: 90.41 },
+      pickupLocation: { lat: 23.83, lng: 90.41 }, // inside zone B — must NOT leak to Zone B helper!
+    },
+    'ord-a-coords-only': {
+      status: 'PENDING',
+      deliveryLocation: { lat: 23.81, lng: 90.41 },
+      pickupLocation: { lat: 23.83, lng: 90.41 },
+    },
+    'ord-open': {
+      status: 'PENDING',
+      areaId: 'zone-open',
+      deliveryLocation: { lat: 23.86, lng: 90.41 },
+    },
+  };
+  const zoneDb = mockDb({
+    users: zoneUsers,
+    orders: zoneOrders,
+    pricing: {
+      helperRadiusKm: 3.5,
+      allowedDeliveryAreasEnabled: false, // Even when customer boundary enforcement is OFF!
+      allowedDeliveryAreas: [zoneA, zoneB, zoneOpen],
+    },
+  });
+  const zoneRecipients = await resolveRecipients(zoneDb, 'all-helpers');
+
+  await testAsync('order from Zone A notifies only Zone A assigned helpers and serveAllAreas (even when allowedDeliveryAreasEnabled is false)', async () => {
+    const notif = { type: 'new_order', userId: 'all-helpers', orderId: 'ord-a' };
+    assert.deepStrictEqual(uids(await applyGeofence(zoneDb, zoneRecipients, notif)), ['h-all', 'h-zone-a']);
+  });
+
+  await testAsync('pickup in Zone B does not leak delivery-in-Zone-A order to Zone B helpers', async () => {
+    const notif = { type: 'new_order', userId: 'all-helpers', orderId: 'ord-a-coords-only' };
+    assert.deepStrictEqual(uids(await applyGeofence(zoneDb, zoneRecipients, notif)), ['h-all', 'h-zone-a']);
+  });
+
+  await testAsync('open-to-all zone still notifies all helpers', async () => {
+    const notif = { type: 'new_order', userId: 'all-helpers', orderId: 'ord-open' };
+    assert.deepStrictEqual(
+      uids(await applyGeofence(zoneDb, zoneRecipients, notif)),
+      ['h-all', 'h-none', 'h-zone-a', 'h-zone-a-stale', 'h-zone-b']
+    );
+  });
+
+  await testAsync('restricted-only zones exclude unassigned helpers', async () => {
+    const strictDb = mockDb({
+      users: zoneUsers,
+      orders: zoneOrders,
+      pricing: {
+        helperRadiusKm: 3.5,
+        allowedDeliveryAreasEnabled: true,
+        allowedDeliveryAreas: [zoneA, zoneB],
+      },
+    });
+    const notif = { type: 'new_order', userId: 'all-helpers', orderId: 'ord-a' };
+    assert.deepStrictEqual(uids(await applyGeofence(strictDb, zoneRecipients, notif)), ['h-all', 'h-zone-a']);
+  });
+
+  await testAsync('buildData includes areaId and areaIds from notification/order', async () => {
+    const data = buildData('n-z', { title: 'T', body: 'B', userId: 'all-helpers', type: 'new_order', orderId: 'ord-a' }, {}, zoneOrders['ord-a']);
+    assert.strictEqual(data.areaId, 'zone-a');
+    assert.strictEqual(data.areaIds, JSON.stringify(['zone-a']));
+  });
+
   console.log('\n' + passed + ' passed');
 })();

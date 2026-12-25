@@ -83,7 +83,9 @@ import {
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
 import {
   isHelperEligibleForOrder,
+  isAreaOpenToAllHelpers,
   getAreasForOrder,
+  getAreasForPoint,
   isHelperInAnyZone,
   isUserInZoneScope,
   normalizeShopZoneFields,
@@ -641,7 +643,7 @@ function isNativeRuntime(): boolean {
   return !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
 }
 
-export function triggerBrowserNotification(notif: { id: string; title: string; body?: string; orderId?: string; imageUrl?: string; type?: string }) {
+export function triggerBrowserNotification(notif: { id: string; title: string; body?: string; orderId?: string; areaId?: string; areaIds?: string[]; imageUrl?: string; type?: string }) {
   if (typeof window === 'undefined') return;
 
   // ── Native shell (Capacitor WebView) ──────────────────────────────────────
@@ -663,6 +665,8 @@ export function triggerBrowserNotification(notif: { id: string; title: string; b
             orderId: notif.orderId as string,
             title: notif.title,
             body: notif.body || '',
+            areaId: notif.areaId,
+            areaIds: notif.areaIds,
           })
         )
         .catch((e) => console.warn('[triggerBrowserNotification] native new-order note:', e));
@@ -1037,6 +1041,11 @@ class FallbackStore {
 
   /** Orders this device has already routed to dedicated riders — see checkDedicatedRouting. */
   private _dedicatedRouted: Set<string> = new Set();
+
+  /** Orders currently being fetched to resolve zone eligibility before alerting. */
+  private _zoneLookupInFlight: Set<string> = new Set();
+  /** Orders whose zone lookup finished with no order document (avoid retry loops). */
+  private _zoneLookupMissing: Set<string> = new Set();
 
   /**
    * How long past the routing threshold this client waits before stepping in.
@@ -1627,6 +1636,8 @@ class FallbackStore {
             title: `[ডেডিকেটেড রাইডার] অর্ডার গ্রহণ করতে পারেন!`,
             body: `${current.title}: ${itemDesc} - ${delayMins} মিনিট পার হয়েছে।`,
             orderId: current.id,
+            areaId: current.areaId,
+            areaIds: current.areaIds,
             read: false,
             createdAt: routedAt,
             // A new order as far as a dedicated rider is concerned — alarm and popup.
@@ -2128,8 +2139,9 @@ class FallbackStore {
     const currentUser = this.users.get(userId);
     const userNotifs: AppNotification[] = [];
 
-    // Helper check helper function
-    const isTargetForThisUser = (notif: AppNotification): boolean => {
+    // Helper check helper function — returns true (eligible), false (not eligible), or 'defer' (needs order fetch for zone check)
+    const deferredOrderLookups = new Set<string>();
+    const evalTargetForThisUser = (notif: AppNotification): boolean | 'defer' => {
       const isHelperBroadcast =
         (notif.userId === 'all-helpers' && currentUser?.isHelper) ||
         (notif.userId === 'all-commuter-helpers' && currentUser?.isHelper && currentUser?.helperType !== 'dedicated') ||
@@ -2139,13 +2151,31 @@ class FallbackStore {
       if (isHelperBroadcast && notif.type === 'new_order' && notif.orderId && currentUser) {
         const targetOrder = this.orders.get(notif.orderId);
         const areas = this.pricingSettings.allowedDeliveryAreas;
-        if (targetOrder && areas && areas.length > 0) {
-          helperBroadcastEligible = isHelperEligibleForOrder(
-            currentUser,
-            targetOrder,
-            areas,
-            this.pricingSettings.allowedDeliveryAreasEnabled
-          );
+        if (areas && areas.length > 0) {
+          if (targetOrder) {
+            helperBroadcastEligible = isHelperEligibleForOrder(
+              currentUser,
+              targetOrder,
+              areas,
+              this.pricingSettings.allowedDeliveryAreasEnabled
+            );
+          } else if (notif.areaId || (Array.isArray(notif.areaIds) && notif.areaIds.length > 0)) {
+            helperBroadcastEligible = isHelperEligibleForOrder(
+              currentUser,
+              { areaId: notif.areaId, areaIds: notif.areaIds } as Order,
+              areas,
+              this.pricingSettings.allowedDeliveryAreasEnabled
+            );
+          } else if (
+            currentUser.serveAllAreas !== true &&
+            areas.some((a) => !isAreaOpenToAllHelpers(a)) &&
+            !this._zoneLookupMissing.has(notif.orderId)
+          ) {
+            // Order isn't cached yet and notification carries no zone tag: defer
+            // until the order loads so unassigned helpers are never alerted.
+            deferredOrderLookups.add(notif.orderId);
+            return 'defer';
+          }
         }
       }
 
@@ -2162,6 +2192,7 @@ class FallbackStore {
         isSegmentMatch
       );
     };
+    const isTargetForThisUser = (notif: AppNotification): boolean => evalTargetForThisUser(notif) === true;
 
     snapshot.docs.forEach((docSnap: any) => {
       const raw = docSnap.data() as AppNotification;
@@ -2201,14 +2232,25 @@ class FallbackStore {
       snapshot.docs.forEach((docSnap: any) => {
         const notif = docSnap.data() as AppNotification;
         if (this._knownNotifIds.has(notif.id)) return; // already announced — skip
-        this._knownNotifIds.add(notif.id);
-        knownIdsChanged = true;
 
         // Read on this device (drawer opened / notification tapped) — never
         // re-announce it, even if the shared broadcast doc still says unread.
-        if (this._readNotifIds.has(notif.id)) return;
+        if (this._readNotifIds.has(notif.id)) {
+          this._knownNotifIds.add(notif.id);
+          knownIdsChanged = true;
+          return;
+        }
 
-        if (isTargetForThisUser(notif)) {
+        const verdict = evalTargetForThisUser(notif);
+        if (verdict === 'defer') {
+          // Wait until the order document loads so zone eligibility can be checked.
+          return;
+        }
+
+        this._knownNotifIds.add(notif.id);
+        knownIdsChanged = true;
+
+        if (verdict === true) {
           // Instant order dispatch for helper overlay
           if (notif.orderId && notif.type === 'new_order' && typeof window !== 'undefined') {
             // `reopen`: announced because the order became open again after
@@ -2228,6 +2270,30 @@ class FallbackStore {
           }
         }
       });
+
+      // Trigger background fetches for any notifications deferred for zone verification
+      if (deferredOrderLookups.size > 0) {
+        deferredOrderLookups.forEach((oid) => {
+          if (this._zoneLookupInFlight.has(oid) || this._zoneLookupMissing.has(oid)) return;
+          this._zoneLookupInFlight.add(oid);
+          this.getOrder(oid)
+            .then((loaded) => {
+              this._zoneLookupInFlight.delete(oid);
+              if (!loaded) {
+                this._zoneLookupMissing.add(oid);
+                return;
+              }
+              // Re-run notification processing against the loaded order
+              if (this.currentUserId === userId) {
+                this._handleNotificationSnapshot(snapshot, userId);
+              }
+            })
+            .catch(() => {
+              this._zoneLookupInFlight.delete(oid);
+              this._zoneLookupMissing.add(oid);
+            });
+        });
+      }
 
       // Persist so a refresh or an app restart won't re-fire these.
       if (knownIdsChanged) {
@@ -4868,9 +4934,15 @@ class FallbackStore {
     const updated: Partial<UserProfile> = {
       defaultDeliveryLocation: location,
       areaId: resolvedAreaId,
-      assignedAreaIds: resolvedAreaId
-        ? Array.from(new Set([...(existing?.assignedAreaIds || []), resolvedAreaId]))
-        : existing?.assignedAreaIds,
+      // Only store customer zone in assignedAreaIds for non-helper/non-admin users
+      // so helpers browsing/ordering as customers never self-assign to extra zones.
+      ...(!existing?.isHelper && existing?.role !== 'helper' && !existing?.isAdmin && existing?.role !== 'admin'
+        ? {
+            assignedAreaIds: resolvedAreaId
+              ? Array.from(new Set([...(existing?.assignedAreaIds || []), resolvedAreaId]))
+              : existing?.assignedAreaIds,
+          }
+        : {}),
     };
     if (existing) {
       this.users.set(uid, { ...existing, ...updated });
@@ -5693,9 +5765,16 @@ class FallbackStore {
       }
     }
 
-    // Tag matching service zones on the order
+    // Tag matching service zones on the order (prefer delivery location — customer's zone;
+    // fall back to pickup location only if delivery location does not match any zone).
     if (this.pricingSettings.allowedDeliveryAreas && this.pricingSettings.allowedDeliveryAreas.length > 0) {
-      const matchedAreas = getAreasForOrder(order, this.pricingSettings.allowedDeliveryAreas);
+      const areas = this.pricingSettings.allowedDeliveryAreas;
+      const deliveryAreas = order.deliveryLocation?.lat && order.deliveryLocation?.lng
+        ? getAreasForPoint({ lat: order.deliveryLocation.lat, lng: order.deliveryLocation.lng }, areas)
+        : [];
+      const matchedAreas = deliveryAreas.length > 0
+        ? deliveryAreas
+        : getAreasForOrder(order, areas);
       if (matchedAreas.length > 0) {
         order = {
           ...order,
@@ -5807,6 +5886,8 @@ class FallbackStore {
       title: `নতুন সার্ভিস রিকোয়েস্ট: ${order.title}`,
       body: `বিবরণ: ${itemDesc} (${order.pickupLocation?.address ? 'পিকআপ: ' + order.pickupLocation.address + ' | ' : ''}ডেলিভারি: ${order.deliveryLocation?.address || ''})`,
       orderId: order.id,
+      areaId: order.areaId,
+      areaIds: order.areaIds,
       read: false,
       createdAt: new Date().toISOString(),
       targetRole: 'helper',

@@ -7,6 +7,7 @@ import { helperOrderAlerts } from '@/lib/orderAlerts';
 import { setOrderAlarm } from '@/lib/orderAlarm';
 import { onOrderAlertCleared } from '@/lib/native';
 import { isOrderOpen } from '@/lib/orderStatus';
+import { isHelperEligibleForOrder } from '@/lib/geofenceUtils';
 import { acceptOrderAsHelper, isOrderAvailableToHelper, isOrderRoutedToHelperType } from '@/lib/helperOrders';
 import { useAcceptClaims } from '@/hooks/useAcceptClaims';
 import { Loader2 } from 'lucide-react';
@@ -127,9 +128,12 @@ export const HelperOrderAlerts: React.FC<HelperOrderAlertsProps> = ({ onOpenOrde
         const order = fallbackStore.orders.get(id);
         if (order) {
           seenLoaded.add(id);
-          // Taken, cancelled, or routed away from this helper's type.
+          // Taken, cancelled, routed away from this helper's type, or outside their assigned zone.
           if (!isOrderOpen(order)) helperOrderAlerts.remove(id, `not open (${order.status})`);
           else if (!isOrderRoutedToHelperType(order, u)) helperOrderAlerts.remove(id, 'not routed to this helper type');
+          else if (!isHelperEligibleForOrder(u, order, fallbackStore.pricingSettings.allowedDeliveryAreas, fallbackStore.pricingSettings.allowedDeliveryAreasEnabled)) {
+            helperOrderAlerts.remove(id, 'outside helper assigned zone');
+          }
         } else if (seenLoaded.has(id)) {
           helperOrderAlerts.remove(id, 'left the cache');
         } else {

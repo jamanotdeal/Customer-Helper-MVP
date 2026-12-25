@@ -97,8 +97,13 @@ public final class OrderAlertDispatcher {
      * — the app opening included — has actually happened.
      */
     public static Task<Void> onNewOrderPush(Context c, String notifId, String title, String body, String orderId) {
+        return onNewOrderPush(c, notifId, title, body, orderId, null, null);
+    }
+
+    public static Task<Void> onNewOrderPush(Context c, String notifId, String title, String body, String orderId,
+                                            @Nullable String notifAreaId, @Nullable List<String> notifAreaIds) {
         if (notifId == null || Prefs.markSeen(c, notifId)) {
-            return handleNewOrder(c, notifId, title, body, orderId);
+            return handleNewOrder(c, notifId, title, body, orderId, notifAreaId, notifAreaIds);
         }
         Task<Void> running = IN_FLIGHT.get(notifId);
         if (running == null) outcome(notifId, "duplicate"); // Alerted earlier by the listener.
@@ -113,6 +118,11 @@ public final class OrderAlertDispatcher {
      *         process alive until then.
      */
     public static Task<Void> handleNewOrder(Context c, String notifId, String title, String body, String orderId) {
+        return handleNewOrder(c, notifId, title, body, orderId, null, null);
+    }
+
+    public static Task<Void> handleNewOrder(Context c, String notifId, String title, String body, String orderId,
+                                            @Nullable String notifAreaId, @Nullable List<String> notifAreaIds) {
         Context app = c.getApplicationContext();
         TaskCompletionSource<Void> done = new TaskCompletionSource<>();
         if (notifId != null) {
@@ -120,7 +130,7 @@ public final class OrderAlertDispatcher {
             done.getTask().addOnCompleteListener(t -> IN_FLIGHT.remove(notifId));
         }
         try {
-            fetchAndDispatch(app, notifId, title, body, orderId, done);
+            fetchAndDispatch(app, notifId, title, body, orderId, notifAreaId, notifAreaIds, done);
         } catch (Exception e) {
             Log.w(TAG, "dispatch failed: " + e.getMessage());
             done.trySetResult(null);
@@ -129,10 +139,21 @@ public final class OrderAlertDispatcher {
     }
 
     private static void fetchAndDispatch(Context app, String notifId, String title, String body,
-                                         String orderId, TaskCompletionSource<Void> done) {
+                                         String orderId, @Nullable String notifAreaId,
+                                         @Nullable List<String> notifAreaIds,
+                                         TaskCompletionSource<Void> done) {
         String role = Prefs.role(app);
         boolean helper = "helper".equals(role);
         boolean store = "store".equals(role);
+
+        if (helper && (notifAreaId != null || (notifAreaIds != null && !notifAreaIds.isEmpty()))) {
+            if (!OrderMatcher.isHelperEligibleForOrder(app, null, notifAreaId, notifAreaIds)) {
+                Log.i(TAG, "Order " + orderId + " tagged outside helper's assigned zones — skipping before fetch.");
+                outcome(notifId, "outside_zone");
+                done.trySetResult(null);
+                return;
+            }
+        }
 
         if (orderId == null || orderId.isEmpty() || (!helper && !store)) {
             dispatch(app, notifId, title, body, orderId, null, null, false, done);
@@ -164,7 +185,7 @@ public final class OrderAlertDispatcher {
                 if (!decided.compareAndSet(false, true)) return;
                 try {
                     if (!onHelperOrderFetched(app, notifId, title, body, orderId,
-                            task.isSuccessful() ? task.getResult() : null, done)) {
+                            task.isSuccessful() ? task.getResult() : null, notifAreaId, notifAreaIds, done)) {
                         done.trySetResult(null);
                     }
                 } catch (Exception e) {
@@ -198,6 +219,8 @@ public final class OrderAlertDispatcher {
     /** @return true if the alert went to {@link #dispatch}, which then owns {@code done}. */
     private static boolean onHelperOrderFetched(Context app, String notifId, String title, String body,
                                                 String orderId, @Nullable DocumentSnapshot doc,
+                                                @Nullable String notifAreaId,
+                                                @Nullable List<String> notifAreaIds,
                                                 TaskCompletionSource<Void> done) {
         if (doc == null || !doc.exists()) {
             Log.w(TAG, "Order " + orderId + " not readable — alerting unverified.");
@@ -208,6 +231,12 @@ public final class OrderAlertDispatcher {
         if (!OrderMatcher.isOrderOpen(data)) {
             Log.i(TAG, "Order " + orderId + " already taken or cancelled — not alerting.");
             outcome(notifId, "order_closed");
+            return false;
+        }
+
+        if (!OrderMatcher.isHelperEligibleForOrder(app, data, notifAreaId, notifAreaIds)) {
+            Log.i(TAG, "Order " + orderId + " outside helper's assigned zones — skipping.");
+            outcome(notifId, "outside_zone");
             return false;
         }
 

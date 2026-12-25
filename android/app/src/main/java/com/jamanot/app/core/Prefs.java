@@ -34,6 +34,9 @@ public final class Prefs {
     private static final String K_SAVED_LAT = "helperSavedLat";
     private static final String K_SAVED_LNG = "helperSavedLng";
     private static final String K_RADIUS = "radiusKm";
+    private static final String K_ASSIGNED_AREA_IDS = "assignedAreaIds";
+    private static final String K_SERVE_ALL_AREAS = "serveAllAreas";
+    private static final String K_ALLOWED_AREAS_JSON = "allowedDeliveryAreasJson";
     private static final String K_AUTO_OPEN = "autoOpenEnabled";
     private static final String K_SEEN = "seenNotifIds";
     private static final String K_SERVICE_STARTED = "serviceStartedAt";
@@ -189,6 +192,32 @@ public final class Prefs {
         if (km > 0) sp(c).edit().putFloat(K_RADIUS, km).apply();
     }
 
+    public static Set<String> assignedAreaIds(Context c) {
+        Set<String> stored = sp(c).getStringSet(K_ASSIGNED_AREA_IDS, null);
+        return stored == null ? new LinkedHashSet<>() : new LinkedHashSet<>(stored);
+    }
+
+    public static void setAssignedAreaIds(Context c, Set<String> ids) {
+        sp(c).edit().putStringSet(K_ASSIGNED_AREA_IDS, ids == null ? new LinkedHashSet<>() : new LinkedHashSet<>(ids)).apply();
+    }
+
+    public static boolean serveAllAreas(Context c) {
+        return sp(c).getBoolean(K_SERVE_ALL_AREAS, false);
+    }
+
+    public static void setServeAllAreas(Context c, boolean v) {
+        sp(c).edit().putBoolean(K_SERVE_ALL_AREAS, v).apply();
+    }
+
+    public static String allowedDeliveryAreasJson(Context c) {
+        return sp(c).getString(K_ALLOWED_AREAS_JSON, null);
+    }
+
+    public static void setAllowedDeliveryAreasJson(Context c, String json) {
+        if (json == null) sp(c).edit().remove(K_ALLOWED_AREAS_JSON).apply();
+        else sp(c).edit().putString(K_ALLOWED_AREAS_JSON, json).apply();
+    }
+
     // ── Service bookkeeping ─────────────────────────────────────────────────
 
     public static long serviceStartedAt(Context c) { return sp(c).getLong(K_SERVICE_STARTED, 0L); }
@@ -269,14 +298,18 @@ public final class Prefs {
         public Double lat;
         public Double lng;
         public Float radiusKm;
+        public Set<String> assignedAreaIds;
+        public Boolean serveAllAreas;
+        public String allowedDeliveryAreasJson;
     }
 
     /** Applies only the fields the caller actually supplied. */
     public static void apply(Context c, UserState s) {
         SharedPreferences.Editor e = sp(c).edit();
         if (s.uid != null && !s.uid.equals(sp(c).getString(K_UID, null))) {
-            // Another account on this device: the saved position isn't theirs.
-            e.remove(K_SAVED_LAT).remove(K_SAVED_LNG);
+            // Another account on this device: the saved position and zone flags aren't theirs.
+            e.remove(K_SAVED_LAT).remove(K_SAVED_LNG)
+                    .remove(K_ASSIGNED_AREA_IDS).remove(K_SERVE_ALL_AREAS);
         }
         if (s.uid != null) e.putString(K_UID, s.uid);
         if (s.role != null) e.putString(K_ROLE, s.role);
@@ -293,6 +326,9 @@ public final class Prefs {
             e.putLong(K_LOC_AT, System.currentTimeMillis());
         }
         if (s.radiusKm != null && s.radiusKm > 0) e.putFloat(K_RADIUS, s.radiusKm);
+        if (s.assignedAreaIds != null) e.putStringSet(K_ASSIGNED_AREA_IDS, new LinkedHashSet<>(s.assignedAreaIds));
+        if (s.serveAllAreas != null) e.putBoolean(K_SERVE_ALL_AREAS, s.serveAllAreas);
+        if (s.allowedDeliveryAreasJson != null) e.putString(K_ALLOWED_AREAS_JSON, s.allowedDeliveryAreasJson);
         e.apply();
     }
 

@@ -403,6 +403,17 @@ public class JamanotNativePlugin extends Plugin {
         s.lng = call.getDouble("lng");
         Double radius = call.getDouble("radiusKm");
         s.radiusKm = radius == null ? null : radius.floatValue();
+        JSArray areasArr = call.getArray("assignedAreaIds");
+        if (areasArr != null) {
+            java.util.LinkedHashSet<String> areaSet = new java.util.LinkedHashSet<>();
+            for (int i = 0; i < areasArr.length(); i++) {
+                String aid = areasArr.optString(i, null);
+                if (aid != null && !aid.isEmpty()) areaSet.add(aid);
+            }
+            s.assignedAreaIds = areaSet;
+        }
+        s.serveAllAreas = call.getBoolean("serveAllAreas");
+        s.allowedDeliveryAreasJson = call.getString("allowedDeliveryAreasJson");
 
         // An explicit null uid means logout, not "leave unchanged".
         if (call.getData().has("uid") && s.uid == null) {
@@ -570,12 +581,22 @@ public class JamanotNativePlugin extends Plugin {
         Context c = getContext();
         String notifId = call.getString("notifId");
         String orderId = call.getString("orderId");
+        String areaId = call.getString("areaId");
+        java.util.List<String> areaIds = null;
+        JSArray arr = call.getArray("areaIds");
+        if (arr != null && arr.length() > 0) {
+            areaIds = new java.util.ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                String id = arr.optString(i, null);
+                if (id != null && !id.isEmpty()) areaIds.add(id);
+            }
+        }
         if (notifId != null && !notifId.isEmpty() && !Prefs.markSeen(c, notifId)) {
             call.resolve();
             return;
         }
         OrderAlertDispatcher.handleNewOrder(c, notifId,
-                call.getString("title", ""), call.getString("body", ""), orderId);
+                call.getString("title", ""), call.getString("body", ""), orderId, areaId, areaIds);
         call.resolve();
     }
 

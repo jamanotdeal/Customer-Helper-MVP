@@ -4,9 +4,15 @@ import android.content.Context;
 
 import androidx.annotation.Nullable;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Port of the two pieces of web logic the background service genuinely has to
@@ -231,5 +237,194 @@ public final class OrderMatcher {
         if (km == null) return "";
         if (km < 1.0) return Math.round(km * 1000) + " মিটার দূরে";
         return String.format(java.util.Locale.US, "%.1f কিমি দূরে", km);
+    }
+
+    // ── Zone eligibility (parity with src/lib/geofenceUtils.ts & functions/index.js) ──
+
+    /** Ray-casting point-in-polygon check matching geofenceUtils.ts. */
+    public static boolean isPointInPolygon(double lat, double lng, JSONArray coords) {
+        if (coords == null || coords.length() < 3) return false;
+        boolean inside = false;
+        for (int i = 0, j = coords.length() - 1; i < coords.length(); j = i++) {
+            JSONObject pi = coords.optJSONObject(i);
+            JSONObject pj = coords.optJSONObject(j);
+            if (pi == null || pj == null) continue;
+            double xi = pi.optDouble("lng", Double.NaN);
+            double yi = pi.optDouble("lat", Double.NaN);
+            double xj = pj.optDouble("lng", Double.NaN);
+            double yj = pj.optDouble("lat", Double.NaN);
+            if (Double.isNaN(xi) || Double.isNaN(yi) || Double.isNaN(xj) || Double.isNaN(yj)) continue;
+            boolean intersect = (yi > lat) != (yj > lat)
+                    && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+            if (intersect) inside = !inside;
+        }
+        return inside;
+    }
+
+    private static boolean isAreaAssignedToHelper(JSONObject area, String helperUid,
+                                                    boolean serveAllAreas, Set<String> helperAssignedAreaIds) {
+        if (serveAllAreas) return true;
+        JSONArray assignedHelpers = area.optJSONArray("assignedHelperIds");
+        if (assignedHelpers != null && assignedHelpers.length() > 0) {
+            if (helperUid == null) return false;
+            for (int i = 0; i < assignedHelpers.length(); i++) {
+                if (helperUid.equals(assignedHelpers.optString(i, null))) return true;
+            }
+            return false;
+        }
+        if (area.has("allHelpersAssigned") && !area.isNull("allHelpersAssigned")
+                && !area.optBoolean("allHelpersAssigned", true)) {
+            String areaId = area.optString("id", null);
+            return areaId != null && helperAssignedAreaIds != null && helperAssignedAreaIds.contains(areaId);
+        }
+        return true;
+    }
+
+    private static boolean hasHelperAnyZoneAssignment(JSONArray areas, String helperUid,
+                                                      boolean serveAllAreas, Set<String> helperAssignedAreaIds) {
+        if (serveAllAreas) return true;
+        if (areas == null || areas.length() == 0) return true;
+        for (int i = 0; i < areas.length(); i++) {
+            JSONObject a = areas.optJSONObject(i);
+            if (a != null && isAreaAssignedToHelper(a, helperUid, false, helperAssignedAreaIds)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static JSONObject findAreaById(JSONArray areas, String id) {
+        if (id == null || id.isEmpty()) return null;
+        for (int i = 0; i < areas.length(); i++) {
+            JSONObject a = areas.optJSONObject(i);
+            if (a != null && id.equals(a.optString("id", null))) return a;
+        }
+        return null;
+    }
+
+    private static List<JSONObject> getAreasContainingPoint(JSONArray areas, double lat, double lng) {
+        List<JSONObject> matched = new ArrayList<>();
+        for (int i = 0; i < areas.length(); i++) {
+            JSONObject a = areas.optJSONObject(i);
+            if (a == null) continue;
+            JSONArray coords = a.optJSONArray("coordinates");
+            if (isPointInPolygon(lat, lng, coords)) matched.add(a);
+        }
+        return matched;
+    }
+
+    /** Context-backed wrapper reading helper zone state and live areas from Prefs. */
+    public static boolean isHelperEligibleForOrder(Context c, @Nullable Map<String, Object> order,
+                                                   @Nullable String notifAreaId,
+                                                   @Nullable List<String> notifAreaIds) {
+        return isHelperEligibleForOrder(
+                Prefs.uid(c),
+                Prefs.serveAllAreas(c),
+                Prefs.assignedAreaIds(c),
+                order,
+                notifAreaId,
+                notifAreaIds,
+                Prefs.allowedDeliveryAreasJson(c)
+        );
+    }
+
+    /**
+     * Pure JVM zone-eligibility check mirroring {@code isHelperEligibleForOrder} in
+     * src/lib/geofenceUtils.ts and {@code isHelperEligibleForOrderBackend} in functions/index.js.
+     */
+    @SuppressWarnings("unchecked")
+    public static boolean isHelperEligibleForOrder(@Nullable String helperUid,
+                                                   boolean serveAllAreas,
+                                                   @Nullable Set<String> helperAssignedAreaIds,
+                                                   @Nullable Map<String, Object> order,
+                                                   @Nullable String notifAreaId,
+                                                   @Nullable List<String> notifAreaIds,
+                                                   @Nullable String areasJson) {
+        if (areasJson == null || areasJson.trim().isEmpty()) return true;
+        JSONArray areas;
+        try {
+            areas = new JSONArray(areasJson);
+        } catch (Exception e) {
+            return true;
+        }
+        if (areas.length() == 0) return true;
+        if (serveAllAreas) return true;
+        if (!hasHelperAnyZoneAssignment(areas, helperUid, false, helperAssignedAreaIds)) {
+            return false;
+        }
+
+        // 1. Prefer explicit zone tags on the order (falling back to notification tags).
+        Set<String> taggedIds = new LinkedHashSet<>();
+        if (order != null) {
+            Object aid = order.get("areaId");
+            if (aid instanceof String && !((String) aid).isEmpty()) taggedIds.add((String) aid);
+            Object aids = order.get("areaIds");
+            if (aids instanceof List) {
+                for (Object item : (List<?>) aids) {
+                    if (item instanceof String && !((String) item).isEmpty()) taggedIds.add((String) item);
+                }
+            }
+        }
+        if (taggedIds.isEmpty()) {
+            if (notifAreaId != null && !notifAreaId.isEmpty()) taggedIds.add(notifAreaId);
+            if (notifAreaIds != null) {
+                for (String item : notifAreaIds) {
+                    if (item != null && !item.isEmpty()) taggedIds.add(item);
+                }
+            }
+        }
+
+        List<JSONObject> taggedAreas = new ArrayList<>();
+        for (String id : taggedIds) {
+            JSONObject found = findAreaById(areas, id);
+            if (found != null) taggedAreas.add(found);
+        }
+        if (!taggedAreas.isEmpty()) {
+            for (JSONObject area : taggedAreas) {
+                if (isAreaAssignedToHelper(area, helperUid, false, helperAssignedAreaIds)) return true;
+            }
+            return false;
+        }
+
+        // 2. Match deliveryLocation polygons first (customer's zone), falling back to pickupLocation.
+        if (order == null) return true;
+        List<JSONObject> matching = new ArrayList<>();
+        Double dLat = nestedNumber(order, "deliveryLocation", "lat");
+        Double dLng = nestedNumber(order, "deliveryLocation", "lng");
+        if (present(dLat) && present(dLng)) {
+            matching = getAreasContainingPoint(areas, dLat, dLng);
+        }
+        if (matching.isEmpty()) {
+            Double pLat = nestedNumber(order, "pickupLocation", "lat");
+            Double pLng = nestedNumber(order, "pickupLocation", "lng");
+            if (present(pLat) && present(pLng)) {
+                matching = getAreasContainingPoint(areas, pLat, pLng);
+            }
+        }
+
+        // Unzoned order: any active zone-assigned helper may take it.
+        if (matching.isEmpty()) return true;
+
+        for (JSONObject area : matching) {
+            if (isAreaAssignedToHelper(area, helperUid, false, helperAssignedAreaIds)) return true;
+        }
+        return false;
+    }
+
+    /** Parses a JSON array string of areaIds (as carried in FCM data payloads). */
+    @Nullable
+    public static List<String> parseAreaIdsJson(@Nullable String json) {
+        if (json == null || json.trim().isEmpty()) return null;
+        try {
+            JSONArray arr = new JSONArray(json);
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                String id = arr.optString(i, null);
+                if (id != null && !id.isEmpty()) out.add(id);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

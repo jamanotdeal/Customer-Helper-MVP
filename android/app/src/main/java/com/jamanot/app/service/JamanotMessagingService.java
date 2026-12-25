@@ -158,7 +158,9 @@ public class JamanotMessagingService extends FirebaseMessagingService {
             // before the app has been opened — including when the listener got
             // there first (see onNewOrderPush).
             try {
-                Tasks.await(OrderAlertDispatcher.onNewOrderPush(this, notifId, title, body, orderId),
+                String notifAreaId = data.get("areaId");
+                java.util.List<String> notifAreaIds = OrderMatcher.parseAreaIdsJson(data.get("areaIds"));
+                Tasks.await(OrderAlertDispatcher.onNewOrderPush(this, notifId, title, body, orderId, notifAreaId, notifAreaIds),
                         DISPATCH_TIMEOUT_S, TimeUnit.SECONDS);
             } catch (Exception e) {
                 Log.w(TAG, "new_order dispatch still pending: " + e.getMessage());
