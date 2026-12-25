@@ -272,21 +272,21 @@ async function addStoreAccounts(db, recipients, notif) {
   return out;
 }
 
-/** Drops helpers outside the dispatch radius for a new-order broadcast. */
+/** Drops helpers outside the dispatch radius or assigned zones for a new-order broadcast. */
 async function applyGeofence(db, recipients, notif, existingOrderSnap = null) {
   if (notif.type !== 'new_order') return recipients;
   if (!HELPER_GROUPS.has(notif.userId)) return recipients;
   if (!notif.orderId) return recipients;
 
   const orderSnap = existingOrderSnap || await db.doc(`orders/${notif.orderId}`).get();
-  if (!orderSnap.exists) return recipients; // Cannot verify — a missed order costs more than a spurious alert.
-  const order = orderSnap.data();
+  const hasOrderDoc = Boolean(orderSnap && orderSnap.exists);
+  const order = hasOrderDoc ? orderSnap.data() : null;
 
   // Taken or cancelled before the push went out: every phone would drop it
   // without showing anything, and FCM lowers the priority of an app whose
   // high-priority pushes keep producing nothing visible — which is what then
   // makes the *next* order late on those phones.
-  if (!isOrderOpen(order)) {
+  if (hasOrderDoc && !isOrderOpen(order)) {
     logger.info('skipped: order no longer open', { orderId: notif.orderId, status: order && order.status });
     return [];
   }
@@ -297,16 +297,40 @@ async function applyGeofence(db, recipients, notif, existingOrderSnap = null) {
   const configured = pricing && pricing.helperRadiusKm;
   const radiusKm = typeof configured === 'number' && configured > 0 ? configured : DEFAULT_RADIUS_KM;
 
-  let filtered = recipients.filter((r) => withinRadius(r.profile.helperLocation, order, radiusKm));
+  let filtered = hasOrderDoc
+    ? recipients.filter((r) => withinRadius(r.profile.helperLocation, order, radiusKm))
+    : recipients;
+
+  // Enforce zone assignment whenever delivery areas are configured, regardless of
+  // the customer-facing allowedDeliveryAreasEnabled boundary toggle.
   if (
     pricing &&
-    pricing.allowedDeliveryAreasEnabled !== false &&
     Array.isArray(pricing.allowedDeliveryAreas) &&
     pricing.allowedDeliveryAreas.length > 0
   ) {
-    filtered = filtered.filter((r) =>
-      isHelperEligibleForOrderBackend({ ...r.profile, uid: r.uid }, order, pricing.allowedDeliveryAreas)
-    );
+    const zoneOrder = hasOrderDoc
+      ? {
+          ...order,
+          areaId: order.areaId || notif.areaId,
+          areaIds:
+            Array.isArray(order.areaIds) && order.areaIds.length > 0
+              ? order.areaIds
+              : Array.isArray(notif.areaIds) && notif.areaIds.length > 0
+                ? notif.areaIds
+                : undefined,
+        }
+      : { areaId: notif.areaId, areaIds: notif.areaIds };
+
+    const hasZoneSignal =
+      hasOrderDoc ||
+      Boolean(zoneOrder.areaId) ||
+      (Array.isArray(zoneOrder.areaIds) && zoneOrder.areaIds.length > 0);
+
+    if (hasZoneSignal) {
+      filtered = filtered.filter((r) =>
+        isHelperEligibleForOrderBackend({ ...r.profile, uid: r.uid }, zoneOrder, pricing.allowedDeliveryAreas)
+      );
+    }
   }
   return filtered;
 }
@@ -327,52 +351,80 @@ function isPointInPolygon(point, polygon) {
   return inside;
 }
 
+/**
+ * Mirrors isAreaAssignedToHelper in src/lib/geofenceUtils.ts.
+ */
+function isAreaAssignedToHelperBackend(area, helperProfile) {
+  if (!helperProfile) return false;
+  if (helperProfile.serveAllAreas === true) return true;
+  if (Array.isArray(area.assignedHelperIds) && area.assignedHelperIds.length > 0) {
+    return area.assignedHelperIds.includes(helperProfile.uid);
+  }
+  if (area.allHelpersAssigned === false) {
+    return Boolean(Array.isArray(helperProfile.assignedAreaIds) && helperProfile.assignedAreaIds.includes(area.id));
+  }
+  return true;
+}
+
+/**
+ * Mirrors hasHelperAnyZoneAssignment in src/lib/geofenceUtils.ts.
+ */
+function hasHelperAnyZoneAssignmentBackend(helperProfile, areas) {
+  if (!helperProfile) return false;
+  if (helperProfile.serveAllAreas === true) return true;
+  if (!areas || areas.length === 0) return true;
+  if (areas.some((a) => isAreaAssignedToHelperBackend(a, helperProfile))) return true;
+  if (Array.isArray(helperProfile.assignedAreaIds) && helperProfile.assignedAreaIds.length > 0) {
+    return helperProfile.assignedAreaIds.some((id) => {
+      const area = areas.find((a) => a.id === id);
+      return Boolean(area && isAreaAssignedToHelperBackend(area, helperProfile));
+    });
+  }
+  return false;
+}
+
+/**
+ * Mirrors isHelperEligibleForOrder in src/lib/geofenceUtils.ts.
+ */
 function isHelperEligibleForOrderBackend(helperProfile, order, areas) {
   if (!areas || areas.length === 0) return true;
   if (helperProfile.serveAllAreas === true) return true;
 
-  const hasPersonalAssignment = Array.isArray(helperProfile.assignedAreaIds) && helperProfile.assignedAreaIds.length > 0;
-  const isAssignedInFleet = areas.some((a) => Array.isArray(a.assignedHelperIds) && a.assignedHelperIds.includes(helperProfile.uid));
-  if (!hasPersonalAssignment && !isAssignedInFleet) {
+  if (!hasHelperAnyZoneAssignmentBackend(helperProfile, areas)) {
     return false; // Unassigned helpers receive no requests
   }
 
-  // Find matching areas for order
-  const matching = [];
-  const ends = [order.deliveryLocation, order.pickupLocation].filter((l) => l && present(l.lat) && present(l.lng));
-  for (const area of areas) {
-    if (ends.some((pt) => isPointInPolygon(pt, area.coordinates))) {
-      matching.push(area);
-    }
-  }
-
-  if (order.areaId) {
-    if (helperProfile.assignedAreaIds && helperProfile.assignedAreaIds.includes(order.areaId)) return true;
-    const target = areas.find((a) => a.id === order.areaId);
-    if (target && Array.isArray(target.assignedHelperIds) && target.assignedHelperIds.includes(helperProfile.uid)) return true;
-  }
-  if (Array.isArray(order.areaIds)) {
-    const served = order.areaIds.some((aid) => {
-      if (Array.isArray(helperProfile.assignedAreaIds) && helperProfile.assignedAreaIds.includes(aid)) return true;
-      const target = areas.find((a) => a.id === aid);
-      return Boolean(target && Array.isArray(target.assignedHelperIds) && target.assignedHelperIds.includes(helperProfile.uid));
+  // 1. Prefer explicit zone tags on the order when they match configured areas.
+  const taggedIds = new Set();
+  if (order && order.areaId) taggedIds.add(order.areaId);
+  if (order && Array.isArray(order.areaIds)) {
+    order.areaIds.forEach((aid) => {
+      if (aid) taggedIds.add(aid);
     });
-    if (served) return true;
+  }
+  const taggedAreas = [...taggedIds]
+    .map((aid) => areas.find((a) => a.id === aid))
+    .filter(Boolean);
+
+  if (taggedAreas.length > 0) {
+    return taggedAreas.some((area) => isAreaAssignedToHelperBackend(area, helperProfile));
   }
 
-  // An order outside every zone, and tagged with none, is unzoned: any helper
-  // assigned to a zone may take it — as isHelperEligibleForOrder in
-  // geofenceUtils.ts decides on the phone.
-  const tagged = order.areaId || (Array.isArray(order.areaIds) && order.areaIds.length > 0);
+  // 2. Match deliveryLocation polygons first (customer's zone), falling back to pickupLocation.
+  let matching = [];
+  if (order && order.deliveryLocation && present(order.deliveryLocation.lat) && present(order.deliveryLocation.lng)) {
+    matching = areas.filter((area) => isPointInPolygon(order.deliveryLocation, area.coordinates));
+  }
+  if (matching.length === 0 && order && order.pickupLocation && present(order.pickupLocation.lat) && present(order.pickupLocation.lng)) {
+    matching = areas.filter((area) => isPointInPolygon(order.pickupLocation, area.coordinates));
+  }
+
+  // Unzoned order: any active zone-assigned helper may take it.
   if (matching.length === 0) {
-    return !tagged;
+    return true;
   }
 
-  return matching.some((area) => {
-    if (Array.isArray(area.assignedHelperIds) && area.assignedHelperIds.includes(helperProfile.uid)) return true;
-    if (Array.isArray(helperProfile.assignedAreaIds) && helperProfile.assignedAreaIds.includes(area.id)) return true;
-    return false;
-  });
+  return matching.some((area) => isAreaAssignedToHelperBackend(area, helperProfile));
 }
 
 /**
@@ -472,7 +524,7 @@ async function claimAndAnnounce(db, orderId, delayMins) {
     const items = Array.isArray(order.items) ? order.items : [];
     const itemDesc = items.map((i) => i && i.name).filter(Boolean).join(', ') || order.title || '';
 
-    tx.set(db.doc(`notifications/${notifId}`), {
+    const dedicatedNotif = {
       id: notifId,
       userId: DEDICATED_TARGET,
       title: '[ডেডিকেটেড রাইডার] অর্ডার গ্রহণ করতে পারেন!',
@@ -485,7 +537,10 @@ async function claimAndAnnounce(db, orderId, delayMins) {
       // untyped, it arrived as a plain status notification.
       type: 'new_order',
       targetRole: 'helper',
-    });
+    };
+    if (order.areaId) dedicatedNotif.areaId = order.areaId;
+    if (Array.isArray(order.areaIds) && order.areaIds.length > 0) dedicatedNotif.areaIds = order.areaIds;
+    tx.set(db.doc(`notifications/${notifId}`), dedicatedNotif);
 
     tx.set(
       orderRef,
@@ -660,6 +715,15 @@ function buildData(notifId, notif, timing = {}, orderData = null) {
     type: notif.type || 'order_update',
   };
   if (notif.orderId) data.orderId = String(notif.orderId);
+  if (notif.areaId) data.areaId = String(notif.areaId);
+  else if (orderData && orderData.areaId) data.areaId = String(orderData.areaId);
+  const zoneIds =
+    Array.isArray(notif.areaIds) && notif.areaIds.length > 0
+      ? notif.areaIds
+      : orderData && Array.isArray(orderData.areaIds) && orderData.areaIds.length > 0
+        ? orderData.areaIds
+        : null;
+  if (zoneIds) data.areaIds = JSON.stringify(zoneIds.map(String));
   if (timing.createdAtMs) data.createdAtMs = String(timing.createdAtMs);
   if (timing.sentAt) data.sentAt = String(timing.sentAt);
   if (orderData && typeof orderData === 'object') {
@@ -1004,6 +1068,7 @@ exports._internals = {
   resolveRecipients,
   addStoreAccounts,
   applyGeofence,
+  isHelperEligibleForOrderBackend,
   buildData,
   dedicatedNotifId,
   dedicatedDelayMinutes,

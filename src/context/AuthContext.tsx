@@ -178,6 +178,9 @@ async function pushNativeState(
     lat: profile.helperLocation?.lat ?? null,
     lng: profile.helperLocation?.lng ?? null,
     radiusKm: fallbackStore.pricingSettings?.helperRadiusKm ?? 3.5,
+    assignedAreaIds: Array.isArray(profile.assignedAreaIds) ? profile.assignedAreaIds : [],
+    serveAllAreas: !!profile.serveAllAreas,
+    allowedDeliveryAreasJson: JSON.stringify(fallbackStore.pricingSettings?.allowedDeliveryAreas || []),
   });
 
   // Admins never run the service; customers only while an order is in flight.

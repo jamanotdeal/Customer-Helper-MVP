@@ -31,6 +31,7 @@ import { subscribeAppVisibility } from '@/lib/appVisibility';
 import { formatHelperText, getCachedHelperLabel } from '@/lib/helperLabel';
 import { helperOrderAlerts } from '@/lib/orderAlerts';
 import { isOrderOpen, isShopOrderAwaitingStore } from '@/lib/orderStatus';
+import { isHelperEligibleForOrder } from '@/lib/geofenceUtils';
 import { acceptOrderAsHelper } from '@/lib/helperOrders';
 import { useModal } from '@/components/CustomModal';
 import { getReadiness, requestStep, openSettings, STEP_COPY, type PermissionStep } from '@/lib/permissions';
@@ -354,6 +355,16 @@ export default function PageClient() {
         return;
       }
       if (isOrderOpen(order) && order.customerId !== user.uid && !user.isBlocked) {
+        const eligible = isHelperEligibleForOrder(
+          user,
+          order,
+          fallbackStore.pricingSettings.allowedDeliveryAreas,
+          fallbackStore.pricingSettings.allowedDeliveryAreasEnabled
+        );
+        if (!eligible) {
+          dismissNativeOrderAlarm(orderId);
+          return;
+        }
         helperOrderAlerts.raise(orderId, { force: true });
         return;
       }

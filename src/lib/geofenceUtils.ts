@@ -118,14 +118,21 @@ export function getPolygonCenter(coordinates: { lat: number; lng: number }[]): {
 }
 
 /**
- * Determines whether a helper is authorized to receive a notification & view an order
- * based on mandatory sub-area / zone assignments.
+ * Returns true if the given area allows all helpers (no explicit restriction).
+ */
+export function isAreaOpenToAllHelpers(area: AllowedAreaPolygon): boolean {
+  return (
+    area.allHelpersAssigned !== false &&
+    (!area.assignedHelperIds || area.assignedHelperIds.length === 0)
+  );
+}
+
 /**
  * Checks whether an area includes / is assigned to a specific helper:
  * - If the helper has serveAllAreas enabled
- * - If the area's ID is in helper.assignedAreaIds
- * - If the helper's UID is in area.assignedHelperIds
- * - If the area allows all helpers (allHelpersAssigned is true or not false when assignedHelperIds is empty)
+ * - If the area has an explicit non-empty assignedHelperIds list, ONLY helpers in that list match
+ * - Otherwise if the area is restricted (allHelpersAssigned === false), check helper.assignedAreaIds
+ * - Otherwise the area allows all helpers
  */
 export function isAreaAssignedToHelper(
   area: AllowedAreaPolygon,
@@ -133,16 +140,13 @@ export function isAreaAssignedToHelper(
 ): boolean {
   if (!helper) return false;
   if (helper.serveAllAreas === true) return true;
-  if (helper.assignedAreaIds && helper.assignedAreaIds.includes(area.id)) return true;
-  if (area.assignedHelperIds && area.assignedHelperIds.includes(helper.uid)) return true;
-  // If the area allows all helpers (allHelpersAssigned is true or unset/not false when assignedHelperIds is empty)
-  if (
-    area.allHelpersAssigned !== false &&
-    (!area.assignedHelperIds || area.assignedHelperIds.length === 0)
-  ) {
-    return true;
+  if (Array.isArray(area.assignedHelperIds) && area.assignedHelperIds.length > 0) {
+    return area.assignedHelperIds.includes(helper.uid);
   }
-  return false;
+  if (area.allHelpersAssigned === false) {
+    return Boolean(helper.assignedAreaIds && helper.assignedAreaIds.includes(area.id));
+  }
+  return true;
 }
 
 /**
@@ -154,30 +158,40 @@ export function hasHelperAnyZoneAssignment(
 ): boolean {
   if (!helper) return false;
   if (helper.serveAllAreas === true) return true;
-  if (helper.assignedAreaIds && helper.assignedAreaIds.length > 0) return true;
   if (!areas || areas.length === 0) return true;
-  return areas.some((a) => isAreaAssignedToHelper(a, helper));
+  if (areas.some((a) => isAreaAssignedToHelper(a, helper))) return true;
+  // Fallback if helper has an assignment matching an existing zone whose list wasn't populated
+  if (helper.assignedAreaIds && helper.assignedAreaIds.length > 0) {
+    return helper.assignedAreaIds.some((id) => {
+      const area = areas.find((a) => a.id === id);
+      return Boolean(area && isAreaAssignedToHelper(area, helper));
+    });
+  }
+  return false;
 }
 
 /**
  * Checks whether an order is eligible for a helper based on defined delivery zones.
  *
  * Rules:
- *  1. Helper MUST be assigned to at least one zone (or serveAllAreas === true).
+ *  1. If no zones are configured, all helpers are eligible.
+ *  2. helper.serveAllAreas === true grants global eligibility.
+ *  3. Helper MUST be assigned to at least one zone (or an open-to-all zone exists).
  *     If a helper has NO assigned zone → they get NO requests.
- *  2. Helper only receives orders whose pickup or delivery location falls within
- *     one of their assigned zones (including areas where all helpers are allowed).
- *  3. helper.serveAllAreas === true grants global eligibility.
+ *  4. If the order is tagged with valid areaId / areaIds, ONLY helpers assigned
+ *     to at least one of those tagged zones are eligible (pickup in another zone
+ *     does not leak the order to that other zone's helpers).
+ *  5. Otherwise, match by deliveryLocation polygons first; fall back to
+ *     pickupLocation polygons only if deliveryLocation does not match any zone.
+ *  6. If the order matches no zone and has no valid tag, any active zone-assigned
+ *     helper may receive it.
  */
 export function isHelperEligibleForOrder(
   helper: UserProfile,
   order: Order,
   areas?: AllowedAreaPolygon[],
-  areasEnabled?: boolean
+  _areasEnabled?: boolean
 ): boolean {
-  if (areasEnabled === false) {
-    return true;
-  }
   // If geofencing / sub-areas are not configured or empty, no zones exist yet
   if (!areas || areas.length === 0) {
     return true;
@@ -193,33 +207,41 @@ export function isHelperEligibleForOrder(
     return false;
   }
 
-  const matchingAreas = getAreasForOrder(order, areas);
-
-  // If order was explicitly tagged with an areaId
-  if (order.areaId) {
-    const targetArea = areas.find((a) => a.id === order.areaId);
-    if (targetArea && isAreaAssignedToHelper(targetArea, helper)) return true;
-    if (helper.assignedAreaIds?.includes(order.areaId)) return true;
-  }
-  if (order.areaIds && order.areaIds.length > 0) {
-    const hasOverlap = order.areaIds.some((aid) => {
-      if (helper.assignedAreaIds?.includes(aid)) return true;
-      const targetArea = areas.find((a) => a.id === aid);
-      if (targetArea && isAreaAssignedToHelper(targetArea, helper)) return true;
-      return false;
+  // 1. Prefer explicit zone tags on the order when they match configured areas
+  const taggedIds = new Set<string>();
+  if (order.areaId) taggedIds.add(order.areaId);
+  if (Array.isArray(order.areaIds)) {
+    order.areaIds.forEach((aid) => {
+      if (aid) taggedIds.add(aid);
     });
-    if (hasOverlap) return true;
+  }
+  const taggedAreas = Array.from(taggedIds)
+    .map((aid) => areas.find((a) => a.id === aid))
+    .filter((a): a is AllowedAreaPolygon => Boolean(a));
+
+  if (taggedAreas.length > 0) {
+    return taggedAreas.some((area) => isAreaAssignedToHelper(area, helper));
   }
 
-  // If the order does not belong to any defined area polygon or zone tag:
+  // 2. Match deliveryLocation polygons first (customer's zone), falling back to pickupLocation
+  let matchingAreas: AllowedAreaPolygon[] = [];
+  if (order.deliveryLocation?.lat && order.deliveryLocation?.lng) {
+    matchingAreas = getAreasForPoint(
+      { lat: order.deliveryLocation.lat, lng: order.deliveryLocation.lng },
+      areas
+    );
+  }
+  if (matchingAreas.length === 0 && order.pickupLocation?.lat && order.pickupLocation?.lng) {
+    matchingAreas = getAreasForPoint(
+      { lat: order.pickupLocation.lat, lng: order.pickupLocation.lng },
+      areas
+    );
+  }
+
+  // If the order does not belong to any defined area polygon or valid zone tag:
   // It is an unzoned order, so any active assigned helper can receive/handle it.
-  if (!order.areaId && (!order.areaIds || order.areaIds.length === 0) && matchingAreas.length === 0) {
-    return true;
-  }
-
-  // If order was tagged with areas but helper does not serve them, and order coordinates do not fall into any defined area polygon:
   if (matchingAreas.length === 0) {
-    return false;
+    return true;
   }
 
   // Helper is eligible if the order falls into at least one of their assigned zones

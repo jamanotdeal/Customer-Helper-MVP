@@ -70,6 +70,54 @@ public class OrderMatcherParityTest {
         assertEquals(3.403, d, 0.01);
     }
 
+    @Test
+    public void zoneEligibilityMatchesAssignedHelpersOnly() throws Exception {
+        String areasJson = "["
+                + "{\"id\":\"zone-a\",\"allHelpersAssigned\":false,\"assignedHelperIds\":[\"h-a\"],"
+                + "\"coordinates\":[{\"lat\":23.80,\"lng\":90.40},{\"lat\":23.82,\"lng\":90.40},{\"lat\":23.82,\"lng\":90.42},{\"lat\":23.80,\"lng\":90.42}]},"
+                + "{\"id\":\"zone-b\",\"allHelpersAssigned\":false,\"assignedHelperIds\":[\"h-b\"],"
+                + "\"coordinates\":[{\"lat\":23.82,\"lng\":90.40},{\"lat\":23.84,\"lng\":90.40},{\"lat\":23.84,\"lng\":90.42},{\"lat\":23.82,\"lng\":90.42}]}"
+                + "]";
+
+        java.util.Map<String, Object> orderInA = new java.util.HashMap<>();
+        orderInA.put("areaId", "zone-a");
+        orderInA.put("areaIds", java.util.Collections.singletonList("zone-a"));
+        java.util.Map<String, Object> deliv = new java.util.HashMap<>();
+        deliv.put("lat", 23.81);
+        deliv.put("lng", 90.41);
+        orderInA.put("deliveryLocation", deliv);
+        java.util.Map<String, Object> pickupInB = new java.util.HashMap<>();
+        pickupInB.put("lat", 23.83);
+        pickupInB.put("lng", 90.41);
+        orderInA.put("pickupLocation", pickupInB);
+
+        java.util.Set<String> zoneASet = new java.util.HashSet<>(java.util.Collections.singletonList("zone-a"));
+        java.util.Set<String> zoneBSet = new java.util.HashSet<>(java.util.Collections.singletonList("zone-b"));
+        java.util.Set<String> emptySet = java.util.Collections.emptySet();
+
+        assertTrue("assigned helper in zone-a must receive order",
+                OrderMatcher.isHelperEligibleForOrder("h-a", false, zoneASet, orderInA, null, null, areasJson));
+        assertTrue("serveAllAreas helper must receive order",
+                OrderMatcher.isHelperEligibleForOrder("h-all", true, emptySet, orderInA, null, null, areasJson));
+        assertEquals("helper in zone-b must NOT receive zone-a order even if pickup is in zone-b",
+                false, OrderMatcher.isHelperEligibleForOrder("h-b", false, zoneBSet, orderInA, null, null, areasJson));
+        assertEquals("helper with stale assignedAreaIds not in zone-a list must NOT receive order",
+                false, OrderMatcher.isHelperEligibleForOrder("h-stale", false, zoneASet, orderInA, null, null, areasJson));
+        assertEquals("unassigned helper must NOT receive zone-a order",
+                false, OrderMatcher.isHelperEligibleForOrder("h-none", false, emptySet, orderInA, null, null, areasJson));
+        assertEquals("pre-fetch notification tag check must drop zone-b helper",
+                false, OrderMatcher.isHelperEligibleForOrder("h-b", false, zoneBSet, null, "zone-a", null, areasJson));
+        assertTrue("pre-fetch notification tag check must keep zone-a helper",
+                OrderMatcher.isHelperEligibleForOrder("h-a", false, zoneASet, null, "zone-a", null, areasJson));
+
+        // Coordinates-only fallback: delivery in zone-a, pickup in zone-b -> only zone-a helper
+        java.util.Map<String, Object> coordsOnly = new java.util.HashMap<>();
+        coordsOnly.put("deliveryLocation", deliv);
+        coordsOnly.put("pickupLocation", pickupInB);
+        assertTrue(OrderMatcher.isHelperEligibleForOrder("h-a", false, zoneASet, coordsOnly, null, null, areasJson));
+        assertEquals(false, OrderMatcher.isHelperEligibleForOrder("h-b", false, zoneBSet, coordsOnly, null, null, areasJson));
+    }
+
     private static double coord(JSONObject c, String key, String field, double fallback) {
         JSONObject o = c.isNull(key) ? null : c.optJSONObject(key);
         return o == null ? fallback : o.optDouble(field, fallback);

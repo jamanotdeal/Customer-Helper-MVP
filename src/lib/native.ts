@@ -567,6 +567,8 @@ export async function handleNativeNewOrderNotification(n: {
   orderId: string;
   title: string;
   body: string;
+  areaId?: string;
+  areaIds?: string[];
 }): Promise<void> {
   const p = (await jn())?.p;
   if (p) await p.handleNewOrderNotification(n).catch(() => {});
@@ -604,6 +606,9 @@ export interface NativeUserState {
   lat?: number | null;
   lng?: number | null;
   radiusKm?: number | null;
+  assignedAreaIds?: string[];
+  serveAllAreas?: boolean;
+  allowedDeliveryAreasJson?: string | null;
 }
 
 /**

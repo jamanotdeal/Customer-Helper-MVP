@@ -221,14 +221,25 @@ public class DutyForegroundService extends Service {
         // every notification created after the window filled up.
         attachNotifListener(targets, true);
 
-        // Keeps the geofence radius live, so changing it in the admin panel takes
-        // effect without an app update.
+        // Keeps the geofence radius and delivery zones live, so changing them in the
+        // admin panel takes effect without an app update.
         pricingReg = db.collection("settings").document("pricing")
                 .addSnapshotListener((doc, err) -> {
                     if (err != null || doc == null || !doc.exists()) return;
                     Object v = doc.get("helperRadiusKm");
                     if (v instanceof Number) {
                         Prefs.setRadiusKm(this, ((Number) v).floatValue());
+                    }
+                    Object areasObj = doc.get("allowedDeliveryAreas");
+                    if (areasObj instanceof List) {
+                        try {
+                            Prefs.setAllowedDeliveryAreasJson(this,
+                                    new org.json.JSONArray((List<?>) areasObj).toString());
+                        } catch (Exception e) {
+                            Log.w(TAG, "allowedDeliveryAreas serialize: " + e.getMessage());
+                        }
+                    } else if (doc.contains("allowedDeliveryAreas")) {
+                        Prefs.setAllowedDeliveryAreasJson(this, "[]");
                     }
                 });
     }
@@ -333,8 +344,17 @@ public class DutyForegroundService extends Service {
             String orderId = doc.getString("orderId");
 
             if ("new_order".equals(type)) {
+                String notifAreaId = doc.getString("areaId");
+                Object rawAreaIds = doc.get("areaIds");
+                List<String> notifAreaIds = null;
+                if (rawAreaIds instanceof List) {
+                    notifAreaIds = new java.util.ArrayList<>();
+                    for (Object o : (List<?>) rawAreaIds) {
+                        if (o instanceof String && !((String) o).isEmpty()) notifAreaIds.add((String) o);
+                    }
+                }
                 // Shared with FCM and the WebView — see OrderAlertDispatcher.
-                OrderAlertDispatcher.handleNewOrder(this, id, title, body, orderId);
+                OrderAlertDispatcher.handleNewOrder(this, id, title, body, orderId, notifAreaId, notifAreaIds);
             } else {
                 NotificationHelper.postGeneral(this, id, title, body, orderId, NotificationHelper.isQuietType(type));
             }
