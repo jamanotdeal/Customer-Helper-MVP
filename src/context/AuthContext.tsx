@@ -29,6 +29,7 @@ import {
 import { getAreasForPoint } from '@/lib/geofenceUtils';
 import { calculateDistanceKm } from '@/lib/pricing';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { trackMetaCompleteRegistration } from '@/lib/metaPixel';
 
 
 export const isUserAuthenticated = (user: UserProfile | null | undefined): user is UserProfile => {
@@ -558,6 +559,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // If this user was never saved to Firestore (first-time sign up), persist their initial profile now
         if (!firestoreUser) {
           await fallbackStore.saveUser(profile);
+          const createdAtMs = fbUser.metadata?.creationTime ? Date.parse(fbUser.metadata.creationTime) : NaN;
+          const lastSignInMs = fbUser.metadata?.lastSignInTime ? Date.parse(fbUser.metadata.lastSignInTime) : NaN;
+          const isNewFirebaseUser =
+            (Number.isFinite(createdAtMs) && Number.isFinite(lastSignInMs) && Math.abs(lastSignInMs - createdAtMs) < 60_000) ||
+            (Number.isFinite(createdAtMs) && Date.now() - createdAtMs < 5 * 60_000);
+          if (isNewFirebaseUser) {
+            const method = fbUser.providerData?.some((p) => p.providerId === 'google.com') ? 'google' : 'email';
+            trackMetaCompleteRegistration(method, fbUser.uid);
+          }
         }
         const syncedProfile = await fallbackStore.syncApprovedRolesForUser(profile);
         if (syncedProfile) profile = syncedProfile;

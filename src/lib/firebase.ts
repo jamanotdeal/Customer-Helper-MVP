@@ -81,6 +81,7 @@ import {
   resolveStoreTypeValue,
 } from './pricing';
 import { isAppVisible, subscribeAppVisibility } from './appVisibility';
+import { trackMetaPurchase } from './metaPixel';
 import {
   isHelperEligibleForOrder,
   isAreaOpenToAllHelpers,
@@ -5800,6 +5801,7 @@ class FallbackStore {
         batch.set(doc(db, 'notifications', announcement.id), cleanForFirestore(announcement));
       }
       await batch.commit();
+      trackMetaPurchase(order);
     } catch (e: any) {
       // Rollback local memory so app state matches server truth
       this.orders.delete(order.id);
