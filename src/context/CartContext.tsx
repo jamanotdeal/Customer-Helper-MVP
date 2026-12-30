@@ -4,6 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { Shop, OrderItem } from '@/types';
 import { fallbackStore } from '@/lib/firebase';
 import { triggerCustomModal } from '@/components/CustomModalInjector';
+import { trackMetaAddToCart } from '@/lib/metaPixel';
 
 export const CART_STORAGE_KEY = 'jamanot_customer_cart_data';
 
@@ -188,6 +189,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return [...prev, item];
     });
+    trackMetaAddToCart([item], shop?.name);
     triggerCustomModal('ADD_TO_CART');
   }, []);
 
@@ -197,6 +199,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     setCartItems((prev) => [...prev, ...items]);
     if (items.length > 0) {
+      trackMetaAddToCart(items, shop?.name);
       triggerCustomModal('ADD_TO_CART');
     }
   }, []);

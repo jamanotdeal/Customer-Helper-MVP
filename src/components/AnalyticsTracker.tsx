@@ -1,23 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { fallbackStore } from '@/lib/firebase';
+import { trackMetaPageView } from '@/lib/metaPixel';
 import Script from 'next/script';
 
 /**
- * How long after the app starts the analytics scripts are loaded. Clarity's
- * session recording and gtag together took ~0.85 s of main-thread time on a
- * mid-range phone (Infinix X6728, October 2026), all of it during the first
- * seconds, when the app is drawing its first screen and taking in the
- * Firestore snapshots. Page views are still reported; Clarity just starts
- * recording a little later.
+ * How long after the app starts the secondary analytics scripts are loaded.
+ * Clarity's session recording and gtag together took ~0.85 s of main-thread
+ * time on a mid-range phone (Infinix X6728, October 2026), all of it during
+ * the first seconds, when the app is drawing its first screen and taking in
+ * the Firestore snapshots. Meta Pixel is loaded immediately in layout.tsx so
+ * ad landing page views are never missed.
  */
 const ANALYTICS_DELAY_MS = 8000;
 
 export default function AnalyticsTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const lastMetaUrlRef = useRef<string | null>(null);
 
   const [gaId, setGaId] = useState<string>('');
   const [clarityId, setClarityId] = useState<string>('');
@@ -51,7 +53,22 @@ export default function AnalyticsTracker() {
     return () => unsub();
   }, []);
 
-  // Track page views on route change
+  // Track Meta Pixel PageView on subsequent client-side route changes
+  // (the initial landing PageView is fired immediately in layout.tsx <head>).
+  useEffect(() => {
+    const search = searchParams?.toString();
+    const fullUrl = pathname + (search ? `?${search}` : '');
+    if (lastMetaUrlRef.current === null) {
+      lastMetaUrlRef.current = fullUrl;
+      return;
+    }
+    if (lastMetaUrlRef.current !== fullUrl) {
+      lastMetaUrlRef.current = fullUrl;
+      trackMetaPageView();
+    }
+  }, [pathname, searchParams]);
+
+  // Track GA4 page views on route change
   useEffect(() => {
     if (!gaId || typeof window === 'undefined' || !(window as any).gtag) return;
     (window as any).gtag('config', gaId, {

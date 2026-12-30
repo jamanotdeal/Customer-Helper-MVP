@@ -6,6 +6,7 @@ import { ModalProvider } from '@/components/CustomModal';
 import { CartProvider } from '@/context/CartContext';
 import { Suspense } from 'react';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
+import { META_PIXEL_ID } from '@/lib/metaPixel';
 
 // Self-hosted at build time. The APK bundles its own copy, so a cold start with no
 // network still paints immediately instead of blocking on fonts.googleapis.com.
@@ -64,8 +65,54 @@ export default function RootLayout({
         {/* Android status bar style */}
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        {/* Meta Pixel — loaded first in <head> so fast ad landings record PageView immediately */}
+        {META_PIXEL_ID && (
+          <script
+            id="meta-pixel-init"
+            dangerouslySetInnerHTML={{
+              __html: `
+                (function() {
+                  var cap = window.Capacitor;
+                  var ua = navigator.userAgent || '';
+                  var isNative = !!(
+                    (cap && cap.isNativePlatform && cap.isNativePlatform()) ||
+                    (cap && cap.getPlatform && cap.getPlatform() !== 'web') ||
+                    window.isNativeApp === true ||
+                    window.isApp === true ||
+                    document.documentElement.classList.contains('capacitor') ||
+                    location.protocol === 'capacitor:' ||
+                    location.protocol === 'ionic:' ||
+                    /Capacitor|JamanotApp/i.test(ua)
+                  );
+                  if (isNative) return;
+                  !function(f,b,e,v,n,t,s)
+                  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+                  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+                  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+                  n.queue=[];t=b.createElement(e);t.async=!0;
+                  t.src=v;s=b.getElementsByTagName(e)[0];
+                  s.parentNode.insertBefore(t,s)}(window, document,'script',
+                  'https://connect.facebook.net/en_US/fbevents.js');
+                  fbq('init', '${META_PIXEL_ID}');
+                  fbq('track', 'PageView');
+                })();
+              `,
+            }}
+          />
+        )}
       </head>
       <body className="antialiased bg-gray-100 min-h-screen">
+        {META_PIXEL_ID && (
+          <noscript>
+            <img
+              height="1"
+              width="1"
+              style={{ display: 'none' }}
+              src={`https://www.facebook.com/tr?id=${META_PIXEL_ID}&ev=PageView&noscript=1`}
+              alt=""
+            />
+          </noscript>
+        )}
         <Suspense fallback={null}>
           <AnalyticsTracker />
         </Suspense>
