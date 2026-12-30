@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Noto_Sans_Bengali } from 'next/font/google';
+import { Inter } from 'next/font/google';
 import './globals.css';
 import { AuthProvider } from '@/context/AuthContext';
 import { ModalProvider } from '@/components/CustomModal';
@@ -14,13 +14,6 @@ const inter = Inter({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700', '800', '900'],
   variable: '--font-inter-src',
-  display: 'swap',
-});
-
-const notoSansBengali = Noto_Sans_Bengali({
-  subsets: ['bengali', 'latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-bengali-src',
   display: 'swap',
 });
 
@@ -55,10 +48,24 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="bn" className={`${inter.variable} ${notoSansBengali.variable}`}>
+    <html lang="bn" className={inter.variable}>
       <head>
         <link rel="icon" href="/pwa-logo.png" />
         <link rel="apple-touch-icon" href="/pwa-logo.png" />
+        <link
+          rel="preload"
+          href="/fonts/noto-sans-bengali-bengali.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/noto-sans-bengali-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
         {/* Preconnect to speed up Firebase & Google Fonts */}
         <link rel="preconnect" href="https://firestore.googleapis.com" />
         <link rel="preconnect" href="https://firebase.googleapis.com" />
